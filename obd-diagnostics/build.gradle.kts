@@ -1,7 +1,9 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-    alias(libs.plugins.android.library)
+    // AGP is already on the root classpath (declared there with `apply false`); requesting a
+    // version here too would fail resolution with "already on the classpath with an unknown version".
+    id("com.android.library")
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.serialization)
 }

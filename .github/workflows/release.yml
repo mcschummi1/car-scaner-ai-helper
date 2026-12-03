@@ -6,6 +6,9 @@ on:
       - main
     tags:
       - 'v*'
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -104,7 +107,8 @@ jobs:
       - name: Publish pre-release
         # Only APKs signed with the stable release key are published: the in-app update checker
         # offers every release, and an APK with another key could not install over the app.
-        if: steps.keystore.outputs.signed == 'true'
+        # Pull-request builds only compile and test; they never publish.
+        if: steps.keystore.outputs.signed == 'true' && github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
@@ -120,7 +124,7 @@ jobs:
           files: dist/*.apk
 
       - name: Fail unsigned builds
-        if: steps.keystore.outputs.signed != 'true'
+        if: github.event_name == 'push' && steps.keystore.outputs.signed != 'true'
         run: |
           echo "::error::Built with a one-off debug key (artifact only, no release). Set the KEYSTORE_* secrets, see docs/signing.md."
           exit 1
