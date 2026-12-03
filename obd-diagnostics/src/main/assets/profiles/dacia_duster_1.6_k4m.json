@@ -1,0 +1,162 @@
+{
+  "id": "dacia_duster_1.6_k4m",
+  "make": "Dacia",
+  "model": "Duster",
+  "engineCode": "K4M",
+  "engineName": "1.6 16v petrol (K4M)",
+  "fuel": "PETROL",
+  "yearFrom": 2010,
+  "yearTo": 2021,
+  "protocol": {
+    "sp": "6",
+    "requestHeader": "7E0",
+    "responseFilter": "7E8",
+    "flowControlHeader": "7E0",
+    "flowControlData": "300000",
+    "physicalAddressing": true
+  },
+  "pids": [
+    {
+      "id": "rpm",
+      "label": "Engine RPM",
+      "unit": "rpm",
+      "request": "010C",
+      "bytes": 2,
+      "formula": "(A*256+B)/4"
+    },
+    {
+      "id": "coolant",
+      "label": "Coolant temperature",
+      "unit": "°C",
+      "request": "0105",
+      "bytes": 1,
+      "formula": "A-40",
+      "plausibilityMin": -40,
+      "plausibilityMax": 150
+    },
+    {
+      "id": "iat",
+      "label": "Intake air temperature",
+      "unit": "°C",
+      "request": "010F",
+      "bytes": 1,
+      "formula": "A-40",
+      "plausibilityMin": -40,
+      "plausibilityMax": 120
+    },
+    {
+      "id": "map",
+      "label": "Intake manifold pressure",
+      "unit": "kPa",
+      "request": "010B",
+      "bytes": 1,
+      "formula": "A*0.079",
+      "plausibilityMin": 0,
+      "plausibilityMax": 255
+    },
+    {
+      "id": "stft",
+      "label": "Short-term fuel trim (bank 1)",
+      "unit": "%",
+      "request": "0106",
+      "bytes": 1,
+      "formula": "(A-128)*0.78125",
+      "plausibilityMin": -100,
+      "plausibilityMax": 100
+    },
+    {
+      "id": "ltft",
+      "label": "Long-term fuel trim (bank 1)",
+      "unit": "%",
+      "request": "0107",
+      "bytes": 1,
+      "formula": "(A-128)*0.78125",
+      "plausibilityMin": -100,
+      "plausibilityMax": 100
+    },
+    {
+      "id": "throttle",
+      "label": "[ECM] Throttle body opening",
+      "unit": "%",
+      "request": "0111",
+      "bytes": 1,
+      "formula": "A*0.392157",
+      "plausibilityMin": 0,
+      "plausibilityMax": 100
+    },
+    {
+      "id": "o2_front",
+      "label": "Front O2 (lambda) sensor voltage",
+      "unit": "V",
+      "request": "0114",
+      "bytes": 2,
+      "formula": "A*0.005",
+      "plausibilityMin": 0,
+      "plausibilityMax": 1.275
+    },
+    {
+      "id": "o2_rear",
+      "label": "Rear O2 (lambda) sensor voltage",
+      "unit": "V",
+      "request": "0115",
+      "bytes": 2,
+      "formula": "A*0.005",
+      "plausibilityMin": 0,
+      "plausibilityMax": 1.275
+    },
+    {
+      "id": "timing_advance",
+      "label": "Ignition timing advance",
+      "unit": "°",
+      "request": "010E",
+      "bytes": 1,
+      "formula": "A/2-64",
+      "plausibilityMin": -64,
+      "plausibilityMax": 63
+    },
+    {
+      "id": "engine_load",
+      "label": "Calculated engine load",
+      "unit": "%",
+      "request": "0104",
+      "bytes": 1,
+      "formula": "A*0.392157",
+      "plausibilityMin": 0,
+      "plausibilityMax": 100
+    }
+  ],
+  "healthyRanges": {
+    "COLD_START": {
+      "rpm": { "min": 900, "max": 1600 },
+      "coolant": { "max": 40 },
+      "stft": { "min": -15, "max": 15 }
+    },
+    "WARM_IDLE": {
+      "rpm": { "min": 700, "max": 850 },
+      "coolant": { "min": 80, "max": 105 },
+      "map": { "min": 30, "max": 36 },
+      "stft": { "min": -5, "max": 5 },
+      "ltft": { "min": -8, "max": 8 },
+      "throttle": { "min": 8, "max": 11 },
+      "o2_front": { "oscillating": true, "min": 0.10, "max": 0.85, "oscillationSpread": 0.3 },
+      "o2_rear": { "min": 0.55, "max": 0.75 },
+      "timing_advance": { "min": 5, "max": 15 }
+    },
+    "HIGH_IDLE_2500": {
+      "rpm": { "min": 2300, "max": 2700 },
+      "map": { "min": 30, "max": 45 },
+      "stft": { "min": -8, "max": 8 },
+      "o2_front": { "oscillating": true, "min": 0.10, "max": 0.90, "oscillationSpread": 0.25 }
+    },
+    "OVERRUN": {
+      "stft": { "min": -20, "max": 20 },
+      "map": { "max": 50 }
+    }
+  },
+  "dfCodes": {},
+  "notes": [
+    "Healthy ranges are community reference values for the K4M at warm idle; verify against a known-good car.",
+    "Renault/Dacia ECUs answer physical-address requests (7E0 -> 7E8) far more reliably than functional broadcast.",
+    "DF (manufacturer) code descriptions are intentionally empty in this seed profile: add them via pull request with a source, see docs/obd-profiles.md."
+  ]
+}

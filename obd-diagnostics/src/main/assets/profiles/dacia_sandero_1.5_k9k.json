@@ -1,0 +1,125 @@
+{
+  "id": "dacia_sandero_1.5_k9k",
+  "make": "Dacia",
+  "model": "Sandero",
+  "engineCode": "K9K",
+  "engineName": "1.5 dCi diesel (K9K)",
+  "fuel": "DIESEL",
+  "yearFrom": 2008,
+  "yearTo": 2021,
+  "protocol": {
+    "sp": "6",
+    "requestHeader": "7E0",
+    "responseFilter": "7E8",
+    "flowControlHeader": "7E0",
+    "flowControlData": "300000",
+    "physicalAddressing": true
+  },
+  "pids": [
+    {
+      "id": "rpm",
+      "label": "Engine RPM",
+      "unit": "rpm",
+      "request": "010C",
+      "bytes": 2,
+      "formula": "(A*256+B)/4"
+    },
+    {
+      "id": "coolant",
+      "label": "Coolant temperature",
+      "unit": "°C",
+      "request": "0105",
+      "bytes": 1,
+      "formula": "A-40",
+      "plausibilityMin": -40,
+      "plausibilityMax": 150
+    },
+    {
+      "id": "iat",
+      "label": "Intake air temperature",
+      "unit": "°C",
+      "request": "010F",
+      "bytes": 1,
+      "formula": "A-40",
+      "plausibilityMin": -40,
+      "plausibilityMax": 120
+    },
+    {
+      "id": "map",
+      "label": "Intake manifold pressure",
+      "unit": "kPa",
+      "request": "010B",
+      "bytes": 1,
+      "formula": "A*0.079",
+      "plausibilityMin": 0,
+      "plausibilityMax": 255
+    },
+    {
+      "id": "fuel_rail_pressure",
+      "label": "Fuel rail pressure (direct)",
+      "unit": "kPa",
+      "request": "0123",
+      "bytes": 2,
+      "formula": "(A*256+B)*10",
+      "plausibilityMin": 0,
+      "plausibilityMax": 180000
+    },
+    {
+      "id": "egt",
+      "label": "Exhaust gas temperature (bank 1)",
+      "unit": "°C",
+      "request": "015C",
+      "bytes": 2,
+      "formula": "(A*256+B)*0.1-40",
+      "plausibilityMin": -40,
+      "plausibilityMax": 1200
+    },
+    {
+      "id": "throttle",
+      "label": "[ECM] Throttle (accelerator) position",
+      "unit": "%",
+      "request": "0111",
+      "bytes": 1,
+      "formula": "A*0.392157",
+      "plausibilityMin": 0,
+      "plausibilityMax": 100
+    },
+    {
+      "id": "engine_load",
+      "label": "Calculated engine load",
+      "unit": "%",
+      "request": "0104",
+      "bytes": 1,
+      "formula": "A*0.392157",
+      "plausibilityMin": 0,
+      "plausibilityMax": 100
+    }
+  ],
+  "healthyRanges": {
+    "COLD_START": {
+      "rpm": { "min": 900, "max": 1500 },
+      "coolant": { "max": 40 }
+    },
+    "WARM_IDLE": {
+      "rpm": { "min": 750, "max": 900 },
+      "coolant": { "min": 80, "max": 105 },
+      "map": { "min": 28, "max": 38 },
+      "fuel_rail_pressure": { "min": 23000, "max": 35000 },
+      "egt": { "min": 60, "max": 220 }
+    },
+    "HIGH_IDLE_2500": {
+      "rpm": { "min": 2300, "max": 2700 },
+      "fuel_rail_pressure": { "min": 30000, "max": 60000 },
+      "egt": { "min": 120, "max": 450 }
+    },
+    "OVERRUN": {
+      "map": { "max": 50 }
+    }
+  },
+  "dfCodes": {},
+  "notes": [
+    "DPF soot mass, distance since last regeneration and true boost pressure are NOT available as standard SAE PIDs: on the K9K they live in Renault/Dacia enhanced modes (21/22) and are welcome as pull-request additions with a documented source, see docs/obd-profiles.md.",
+    "Healthy ranges are community reference values; verify against a known-good car.",
+    "DF (manufacturer) code descriptions are intentionally empty in this seed profile: add them via pull request, see docs/obd-profiles.md."
+  ]
+}
