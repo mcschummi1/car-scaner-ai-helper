@@ -108,7 +108,7 @@ fun ScannerScreen(
                     Pill("Disconnect", enabled = true) { vm.disconnect() }
                 }
             }
-            state.foundDevices.forEach { device -> DeviceRow(device) { vm.connect(it) } }
+            state.foundDevices.forEach { device -> DeviceRow(device) { vm.connect(device) } }
             if (state.foundDevices.isEmpty() && !state.busy) {
                 Text(
                     "Plug the ELM327 adapter into the car, turn the ignition on, then scan. " +

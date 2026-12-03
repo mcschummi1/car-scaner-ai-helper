@@ -62,7 +62,7 @@ class ScannerViewModel(
     private val obdDb: ObdDb,
 ) : ViewModel() {
 
-    private val profiles get() = (context.applicationContext as AgentApplication).obdProfiles
+    private val profiles get() = (context.applicationContext as AgentApplication).container.obdProfiles
 
     private val _state = MutableStateFlow(ScannerUiState())
     val state: StateFlow<ScannerUiState> = _state.asStateFlow()

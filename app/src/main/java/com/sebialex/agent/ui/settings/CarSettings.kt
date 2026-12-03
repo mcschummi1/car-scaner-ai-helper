@@ -44,8 +44,9 @@ internal fun CarScannerSettings(
     val selected = all.firstOrNull { it.id == selectedId }
     // The maintenance list re-reads after every add/remove; the counter drives that.
     var partsRevision by remember { mutableStateOf(0) }
-    val parts = remember(selectedId, partsRevision) {
-        if (selectedId == null) emptyList() else obdDb.replacedParts(selectedId)
+    val selectedVehicleId = selectedId
+    val parts = remember(selectedVehicleId, partsRevision) {
+        if (selectedVehicleId == null) emptyList() else obdDb.replacedParts(selectedVehicleId)
     }
     var newPart by remember { mutableStateOf("") }
 
