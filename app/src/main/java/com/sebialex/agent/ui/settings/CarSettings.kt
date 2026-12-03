@@ -1,0 +1,158 @@
+package com.sebialex.agent.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import com.sebialex.agent.R
+import com.sebialex.agent.data.secure.SecureSettings
+import com.sebialex.agent.obd.profile.ObdProfile
+import com.sebialex.agent.obd.profile.ProfileRepository
+import com.sebialex.agent.obd.storage.ObdDb
+import com.sebialex.agent.ui.theme.Palette
+
+/**
+ * Settings > Car scanner: the vehicle profile picker, the per-vehicle "already replaced"
+ * maintenance memory, and the offline grounding cache. The AI half of the app keeps its own
+ * sections; this page is purely car-side.
+ */
+@Composable
+internal fun CarScannerSettings(
+    settings: SecureSettings,
+    profiles: ProfileRepository,
+    obdDb: ObdDb,
+    onOpenScanner: () -> Unit,
+) {
+    val all = remember { profiles.all() }
+    var selectedId by remember { mutableStateOf(settings.obdProfileId()) }
+    val selected = all.firstOrNull { it.id == selectedId }
+    // The maintenance list re-reads after every add/remove; the counter drives that.
+    var partsRevision by remember { mutableStateOf(0) }
+    val parts = remember(selectedId, partsRevision) {
+        if (selectedId == null) emptyList() else obdDb.replacedParts(selectedId)
+    }
+    var newPart by remember { mutableStateOf("") }
+
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        SettingsGroup("Vehicle") {
+            NavRow("Open the live scanner", icon = R.drawable.ic_car, onClick = onOpenScanner)
+            all.forEach { profile ->
+                NavRow(
+                    "${profile.make} ${profile.model} — ${profile.engineName}",
+                    value = if (profile.id == selectedId) "Active profile" else "Tap to select",
+                    icon = R.drawable.ic_car,
+                    chevron = false,
+                    onClick = {
+                        selectedId = profile.id
+                        settings.setObdProfileId(profile.id)
+                    },
+                )
+            }
+            if (all.isEmpty()) Note("No vehicle profiles bundled.")
+        }
+
+        if (selected != null) {
+            SettingsGroup("Already replaced (\"${selected.make} ${selected.model}\")") {
+                parts.forEach { part ->
+                    NavRow(
+                        part,
+                        value = "Replaced — excluded from AI causes",
+                        icon = R.drawable.ic_check,
+                        chevron = false,
+                    ) {
+                        obdDb.removeReplacedPart(selected.id, part)
+                        partsRevision++
+                    }
+                }
+                if (parts.isEmpty()) {
+                    Note(
+                        "List parts you already replaced so the AI stops suggesting them " +
+                            "(e.g. spark plugs, lambda sensors). Tap a part to remove it."
+                    )
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Palette.SurfaceHigh)
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = newPart,
+                        onValueChange = { newPart = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = Palette.TextPrimary),
+                        decorationBox = { inner ->
+                            if (newPart.isEmpty()) {
+                                Text(
+                                    "Add a replaced part…",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = Palette.TextTertiary,
+                                )
+                            }
+                            inner()
+                        },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                        ),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = {
+                            if (newPart.isNotBlank()) {
+                                obdDb.addReplacedPart(selected.id, newPart)
+                                newPart = ""
+                                partsRevision++
+                            }
+                        }),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    )
+                }
+            }
+
+            ProfileInfo(selected)
+        }
+
+        SettingsGroup("Offline cache") {
+            NavRow("Clear cached repair notes", icon = R.drawable.ic_trash, onClick = { obdDb.clearFixCache() })
+            Note(
+                "Web-grounded repair guides and AI answers are cached by engine + fault code, " +
+                    "so the same fault can be diagnosed offline later."
+            )
+        }
+    }
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(text, style = MaterialTheme.typography.labelSmall, color = Palette.TextTertiary)
+}
+
+@Composable
+private fun ProfileInfo(profile: ObdProfile) {
+    SettingsGroup("About this profile") {
+        Note(
+            buildString {
+                appendLine("PIDs: ${profile.pids.size} standard OBD-II requests.")
+                appendLine("Addressing: " + if (profile.protocol.physicalAddressing) "physical (7E0 → 7E8)" else "functional (7DF).")
+                append("DF (manufacturer) codes: ${profile.dfCodes.size} described.")
+            }
+        )
+        profile.notes.forEach { Note("• $it") }
+    }
+}
