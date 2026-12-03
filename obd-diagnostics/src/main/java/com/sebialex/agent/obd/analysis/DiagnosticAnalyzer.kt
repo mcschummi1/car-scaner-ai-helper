@@ -114,18 +114,24 @@ class DiagnosticAnalyzer {
                 }
                 continue
             }
-            if (range.min != null && reading.value < range.min) {
+            val min = range.min
+            val max = range.max
+            val expected: String = when {
+                min != null && max != null -> "${fmt(min)}-${fmt(max)} ${reading.unit}"
+                min != null -> ">= ${fmt(min)} ${reading.unit}"
+                max != null -> "<= ${fmt(max)} ${reading.unit}"
+                else -> continue
+            }
+            if (min != null && reading.value < min) {
                 anomalies += Anomaly(
                     reading.pidId,
-                    "${reading.label}: ${fmt(reading.value)} ${reading.unit} " +
-                        "[LOW - expected ${fmt(range.min)}-${fmt(range.max)} ${reading.unit}]",
+                    "${reading.label}: ${fmt(reading.value)} ${reading.unit} [LOW - expected $expected]",
                     Anomaly.Severity.LOW,
                 )
-            } else if (range.max != null && reading.value > range.max) {
+            } else if (max != null && reading.value > max) {
                 anomalies += Anomaly(
                     reading.pidId,
-                    "${reading.label}: ${fmt(reading.value)} ${reading.unit} " +
-                        "[HIGH - expected ${fmt(range.min)}-${fmt(range.max)} ${reading.unit}]",
+                    "${reading.label}: ${fmt(reading.value)} ${reading.unit} [HIGH - expected $expected]",
                     Anomaly.Severity.HIGH,
                 )
             }
