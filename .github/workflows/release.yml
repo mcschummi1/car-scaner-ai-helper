@@ -123,8 +123,10 @@ jobs:
           generate_release_notes: true
           files: dist/*.apk
 
-      - name: Fail unsigned builds
+      - name: Warn about unsigned builds
+        # No release is published without the stable key (the publish step above is skipped),
+        # but the run stays green: the artifact is still there, and scripts/setup-signing.sh
+        # fixes the missing key in one command.
         if: github.event_name == 'push' && steps.keystore.outputs.signed != 'true'
         run: |
-          echo "::error::Built with a one-off debug key (artifact only, no release). Set the KEYSTORE_* secrets, see docs/signing.md."
-          exit 1
+          echo "::warning::No signing key configured (KEYSTORE_BASE64 secret missing): the APK is signed with this runner's one-off debug key and is NOT published as a release - it could not update any installed build. Run scripts/setup-signing.sh once to fix (see docs/signing.md)."
