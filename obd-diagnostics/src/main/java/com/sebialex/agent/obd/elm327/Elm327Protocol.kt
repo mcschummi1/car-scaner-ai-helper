@@ -155,7 +155,7 @@ class Elm327Protocol(
     }
 
     /** One request/response cycle, with one retry after a BUSY/STOPPED answer. */
-    private suspend fun request(command: String, timeout: Long): String? {
+    private suspend fun request(command: String, timeout: Long = DEFAULT_TIMEOUT): String? {
         repeat(2) { attempt ->
             transport.writeLine(command)
             val response = transport.readUntilPrompt(timeout)

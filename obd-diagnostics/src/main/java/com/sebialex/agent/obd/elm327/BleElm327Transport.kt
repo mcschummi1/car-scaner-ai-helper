@@ -170,8 +170,9 @@ class BleElm327Transport(
             val chunk = payload.copyOfRange(offset, end)
             synchronized(writeLock) {
                 writeBusy = true
-                val ok = if (Build.VERSION.SDK_INT >= 33) {
-                    g.writeCharacteristic(c, chunk, writeTypeFor(c))
+                // The post-T overload returns the status Int; the pre-T one a Boolean.
+                val success = if (Build.VERSION.SDK_INT >= 33) {
+                    g.writeCharacteristic(c, chunk, writeTypeFor(c)) == BluetoothGatt.GATT_SUCCESS
                 } else {
                     @Suppress("DEPRECATION")
                     c.value = chunk
@@ -180,7 +181,7 @@ class BleElm327Transport(
                     @Suppress("DEPRECATION")
                     g.writeCharacteristic(c)
                 }
-                if (!ok) {
+                if (!success) {
                     writeBusy = false
                     throw Elm327Exception("BLE write rejected by the adapter")
                 }

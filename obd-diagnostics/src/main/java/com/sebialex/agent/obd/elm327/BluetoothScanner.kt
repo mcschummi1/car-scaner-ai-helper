@@ -40,15 +40,13 @@ object BluetoothScanner {
                 PackageManager.PERMISSION_GRANTED
         }
 
-    /** Paired + currently-visible classic devices that look like OBD adapters. */
+    /** Paired classic devices that look like OBD adapters (a cheap local call, no IO wait). */
     fun classicCandidates(context: Context): List<Elm327Device> {
         val adapter = adapter(context) ?: return emptyList()
         if (!hasConnectPermission(context)) return emptyList()
-        return onIo {
-            adapter.bondedDevices.orEmpty()
-                .filter { it.name?.lowercase()?.let { n -> looksLikeObd(n) } == true }
-                .map { Elm327Device(it.name ?: "Unknown", it.address, ble = false) }
-        }
+        return adapter.bondedDevices.orEmpty()
+            .filter { it.name?.lowercase()?.let { n -> looksLikeObd(n) } == true }
+            .map { Elm327Device(it.name ?: "Unknown", it.address, ble = false) }
     }
 
     fun looksLikeObd(name: String): Boolean {

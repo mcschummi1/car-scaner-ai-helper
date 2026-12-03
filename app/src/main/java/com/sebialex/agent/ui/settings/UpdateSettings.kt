@@ -15,6 +15,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,7 +38,7 @@ import com.sebialex.agent.ui.theme.Palette
 @Composable
 internal fun UpdateSettings(updates: UpdateFlow, settings: com.sebialex.agent.data.secure.SecureSettings) {
     val context = LocalContext.current
-    var autoCheck by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(settings.updateCheckAtStartup()) }
+    var autoCheck by remember { mutableStateOf(settings.updateCheckAtStartup()) }
     val state by updates.state.collectAsStateWithLifecycle()
     // One automatic check per app run; UpdateFlow ignores repeats.
     LaunchedEffect(Unit) { updates.checkOnce() }

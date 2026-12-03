@@ -98,7 +98,15 @@ object ObdFormula {
             return when {
                 t == '-' -> { pos++; Neg(parseFactor()) }
                 t == '+' -> { pos++; parseFactor() }
-                t == '(' -> { pos++; val e = parseExpression(); require(tokens[pos] == ')'); pos++; e }
+                t == '(' -> {
+                    pos++
+                    val e = parseExpression()
+                    if (pos >= tokens.size || tokens[pos] != ')') {
+                        throw IllegalArgumentException("missing ) in formula")
+                    }
+                    pos++
+                    e
+                }
                 t is Num -> { pos++; t }
                 t is ByteRef -> { pos++; t }
                 else -> throw IllegalArgumentException("bad token in formula")

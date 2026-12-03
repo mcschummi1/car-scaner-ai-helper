@@ -87,7 +87,7 @@ class SppElm327Transport(
                     else -> sb.append(c)
                 }
                 if (sb.endsWith(PROMPT)) {
-                    return@onIo sb.dropLast(PROMPT.length).joinToString("")
+                    return@onIo sb.substring(0, sb.length - PROMPT.length)
                 }
             }
             if (!connected) return@onIo sb.toString().ifEmpty { null }

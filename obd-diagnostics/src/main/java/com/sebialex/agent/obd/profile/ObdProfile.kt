@@ -3,7 +3,7 @@ package com.sebialex.agent.obd.profile
 import kotlinx.serialization.Serializable
 
 /**
- * Vehicle profile schema (assets/profiles/*.json).
+ * Vehicle profile schema (JSON files in assets/profiles).
  *
  * The schema is intentionally open: adding a vehicle means adding one JSON file, no Kotlin.
  * Every formula is an expression over the raw response bytes A, B, C, D... of its PID request,
