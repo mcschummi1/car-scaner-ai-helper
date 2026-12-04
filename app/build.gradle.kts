@@ -12,7 +12,9 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.sebialex.agent"
+        // Own identity, distinct from the upstream Agent app (com.sebialex.agent), so both can
+        // sit side by side and this app never offers to "update" the other one.
+        applicationId = "com.mcschummi1.carscaneraihelper"
         // 31+ so backdrop blur (RenderEffect) is available on every supported device.
         // This drops Android 8-11: those devices can no longer install or update the app.
         minSdk = 31
