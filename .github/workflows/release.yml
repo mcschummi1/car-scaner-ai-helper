@@ -57,9 +57,9 @@ jobs:
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
             # The runner creates a fresh debug key on every run, so such an APK can never update
-            # the previous one ("package conflicts with an existing package"). It is still built
-            # and uploaded as a workflow artifact, but never published as a release.
-            echo "::error::KEYSTORE_BASE64 secret is not set: the APK would be signed with this runner's one-off debug key and could not update any installed build. It is not published. See docs/signing.md."
+            # the previous one ("package conflicts with an existing package"). Main-branch pushes
+            # still publish it as an explicitly-labeled unsigned pre-release; tag pushes do not.
+            echo "::warning::KEYSTORE_BASE64 secret is not set: the APK is signed with this runner's one-off debug key and can never update an installed build. Main pushes publish it as an unsigned pre-release; stable tags stay blocked. Run scripts/setup-signing.sh once to fix (see docs/signing.md)."
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -105,14 +105,17 @@ jobs:
           path: dist/*.apk
 
       - name: Publish pre-release
-        # Only APKs signed with the stable release key are published: the in-app update checker
-        # offers every release, and an APK with another key could not install over the app.
+        # Tag pushes publish only APKs signed with the stable release key: the in-app update
+        # checker offers every release, and an APK with another key could not install over the
+        # app. Main-branch pushes are dev pre-releases: with the key they publish as usual;
+        # without it they still publish, clearly labeled as unsigned debug-key builds so the
+        # APK stays installable by hand until scripts/setup-signing.sh has run.
         # Pull-request builds only compile and test; they never publish.
-        if: steps.keystore.outputs.signed == 'true' && github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && (steps.keystore.outputs.signed == 'true' || !startsWith(github.ref, 'refs/tags/'))
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          name: Car Scanner AI Helper ${{ env.RELEASE_TAG }}
+          name: Car Scanner AI Helper ${{ env.RELEASE_TAG }}${{ steps.keystore.outputs.signed != 'true' && ' (unsigned debug key)' || '' }}
           target_commitish: ${{ github.sha }}
           # Tag pushes are stable releases; main-branch pushes are dev pre-releases.
           prerelease: ${{ !startsWith(github.ref, 'refs/tags/') }}
@@ -120,13 +123,13 @@ jobs:
           body: |
             versionCode: ${{ github.run_number }}
             Signing certificate SHA-256: ${{ steps.cert.outputs.sha256 }}
+            ${{ steps.keystore.outputs.signed != 'true' && '> ⚠️ Unsigned debug-key build: installs manually, but the in-app updater will not offer it (signature mismatch). Run `scripts/setup-signing.sh` once; every later release is signed and update-capable.' || '' }}
           generate_release_notes: true
           files: dist/*.apk
 
-      - name: Warn about unsigned builds
-        # No release is published without the stable key (the publish step above is skipped),
-        # but the run stays green: the artifact is still there, and scripts/setup-signing.sh
-        # fixes the missing key in one command.
-        if: github.event_name == 'push' && steps.keystore.outputs.signed != 'true'
+      - name: Warn about unsigned tag builds
+        # Tag pushes without the stable key are not published at all (stable = signed);
+        # main-branch pushes publish as unsigned pre-releases in the step above.
+        if: startsWith(github.ref, 'refs/tags/') && steps.keystore.outputs.signed != 'true'
         run: |
-          echo "::warning::No signing key configured (KEYSTORE_BASE64 secret missing): the APK is signed with this runner's one-off debug key and is NOT published as a release - it could not update any installed build. Run scripts/setup-signing.sh once to fix (see docs/signing.md)."
+          echo "::warning::No signing key configured (KEYSTORE_BASE64 secret missing): the tag build is signed with this runner's one-off debug key and is NOT published - stable releases must use the dedicated release key. Run scripts/setup-signing.sh once to fix (see docs/signing.md)."
