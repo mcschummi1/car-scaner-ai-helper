@@ -33,6 +33,16 @@ Fixed by:
 
 ## One-time setup
 
+The shortest path: run the helper script once on any machine with a JDK and the GitHub CLI
+authenticated - it generates the keystore, sets all secrets and the certificate variable, and
+triggers the first signed release:
+
+```bash
+scripts/setup-signing.sh
+```
+
+Or by hand:
+
 1. Create a keystore (keep the file and passwords somewhere safe, outside the repo; losing it means
    one more uninstall for every future key change):
 
