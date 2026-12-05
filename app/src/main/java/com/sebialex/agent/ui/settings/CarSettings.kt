@@ -70,6 +70,33 @@ internal fun CarScannerSettings(
             if (all.isEmpty()) Note("No vehicle profiles bundled.")
         }
 
+        SettingsGroup(
+            "Performance preset",
+            help = "One APK fits every phone: this preset replaces the old per-device downloads. " +
+                "Auto reads your phone's real specs (RAM, CPU, Android version) and tunes itself; " +
+                "a manual pick forces the tuning of that device (poll rate, live-data history, " +
+                "eco mode, on-device AI). Applies next time you open the scanner.",
+        ) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            var preset by remember {
+                mutableStateOf(com.sebialex.agent.data.device.DeviceTuner.preset(context))
+            }
+            ChoiceChips(
+                com.sebialex.agent.data.device.DeviceTuner.Preset.entries.toList(),
+                preset,
+                label = { it.label },
+            ) {
+                preset = it
+                com.sebialex.agent.data.device.DeviceTuner.setPreset(context, it)
+            }
+            val tune = remember { com.sebialex.agent.data.device.DeviceTuner.current(context) }
+            Note(
+                "Now: poll ${tune.pollIntervalMs} ms · history ${tune.historySamples} samples · " +
+                    "eco ${if (tune.ecoMode) "on" else "off"} · " +
+                    "on-device AI ${if (tune.localModelAllowed) "allowed" else "off"}",
+            )
+        }
+
         if (selected != null) {
             SettingsGroup("Already replaced (\"${selected.make} ${selected.model}\")") {
                 parts.forEach { part ->
