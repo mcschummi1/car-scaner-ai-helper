@@ -89,8 +89,17 @@ jobs:
           # Repository variable with the SHA-256 of the release certificate (lowercase hex, no colons).
           EXPECTED_SHA256: ${{ vars.SIGNING_CERT_SHA256 }}
         run: |
-          "$ANDROID_HOME"/build-tools/35.0.0/apksigner verify --print-certs dist/*.apk | grep -E "SHA-256|Signer #1 certificate DN"
-          ACTUAL=$("$ANDROID_HOME"/build-tools/35.0.0/apksigner verify --print-certs dist/*.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1)
+          # dist/ holds one APK per device flavor; apksigner takes exactly one APK per call.
+          ACTUAL=""
+          for apk in dist/*.apk; do
+            "$ANDROID_HOME"/build-tools/35.0.0/apksigner verify --print-certs "$apk" | grep -E "SHA-256|Signer #1 certificate DN"
+            sha=$("$ANDROID_HOME"/build-tools/35.0.0/apksigner verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1)
+            if [ -z "$ACTUAL" ]; then ACTUAL="$sha"; fi
+            if [ "$sha" != "$ACTUAL" ]; then
+              echo "::error::$apk is signed with $sha but the other flavors use $ACTUAL - all flavor APKs must share one certificate."
+              exit 1
+            fi
+          done
           echo "sha256=$ACTUAL" >> "$GITHUB_OUTPUT"
           if [ -n "$EXPECTED_SHA256" ] && [ "${{ steps.keystore.outputs.signed }}" = "true" ] && [ "$ACTUAL" != "$EXPECTED_SHA256" ]; then
             echo "::error::The APK is signed with $ACTUAL, not the release certificate $EXPECTED_SHA256 (vars.SIGNING_CERT_SHA256). It would not install over earlier builds; not publishing."
@@ -99,7 +108,7 @@ jobs:
 
       - name: Show version
         run: |
-          "$ANDROID_HOME"/build-tools/35.0.0/aapt2 dump badging dist/*.apk | head -1
+          for apk in dist/*.apk; do "$ANDROID_HOME"/build-tools/35.0.0/aapt2 dump badging "$apk" | head -1; done
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4

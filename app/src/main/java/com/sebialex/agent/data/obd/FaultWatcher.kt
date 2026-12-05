@@ -58,7 +58,7 @@ object FaultWatcher {
             .setContentTitle(vehicle.ifBlank { "Car scanner" })
             .setContentText(findings.first())
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setCategory(NotificationCompat.CATEGORY_WARNING)
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
             .setAutoCancel(true)
             .build()
         runCatching { manager.notify(NOTIFICATION_ID, notification) }
