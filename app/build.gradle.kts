@@ -15,14 +15,62 @@ android {
         // Own identity, distinct from the upstream Agent app (com.sebialex.agent), so both can
         // sit side by side and this app never offers to "update" the other one.
         applicationId = "com.mcschummi1.carscaneraihelper"
-        // 31+ so backdrop blur (RenderEffect) is available on every supported device.
-        // This drops Android 8-11: those devices can no longer install or update the app.
-        minSdk = 31
+        // 28 (Android 9) so the Galaxy J3 2017 (stock max Android 9) can install the app.
+        // Everything Android 9-11 lacks (blur via RenderEffect, API 31) is guarded at runtime.
+        minSdk = 28
         targetSdk = 34
         // CI passes VERSION_CODE (the run number) so every build is accepted as an update over the last.
         versionCode = (findProperty("VERSION_CODE") as String? ?: System.getenv("VERSION_CODE"))?.toIntOrNull() ?: 1
         versionName = (findProperty("VERSION_NAME") as String? ?: System.getenv("VERSION_NAME")) ?: "0.1.0"
         vectorDrawables { useSupportLibrary = true }
+    }
+
+    // Device flavors: build-time tuning presets. The universal flavor reads the device's real
+    // specs at runtime instead (see DeviceTuner). Ordering of optimization effort:
+    // s24 = s22 > universal > j3 > a71.
+    flavorDimensions += "device"
+    productFlavors {
+        create("s24") {
+            dimension = "device"
+            // Galaxy S24 (Exynos 2400, 8 GB RAM): fastest polling, full history, local AI allowed.
+            buildConfigField("long", "POLL_INTERVAL_MS", "250L")
+            buildConfigField("int", "HISTORY_SAMPLES", "1200")
+            buildConfigField("boolean", "ECO_MODE", "false")
+            buildConfigField("boolean", "LOCAL_MODEL_DEFAULT", "true")
+        }
+        create("s22") {
+            dimension = "device"
+            // Galaxy S22 (Exynos 2200, 8 GB RAM): same as s24.
+            buildConfigField("long", "POLL_INTERVAL_MS", "250L")
+            buildConfigField("int", "HISTORY_SAMPLES", "1200")
+            buildConfigField("boolean", "ECO_MODE", "false")
+            buildConfigField("boolean", "LOCAL_MODEL_DEFAULT", "true")
+        }
+        create("universal") {
+            dimension = "device"
+            // Any phone: conservative defaults; DeviceTuner widens them at runtime on fast devices.
+            buildConfigField("long", "POLL_INTERVAL_MS", "300L")
+            buildConfigField("int", "HISTORY_SAMPLES", "900")
+            buildConfigField("boolean", "ECO_MODE", "false")
+            buildConfigField("boolean", "LOCAL_MODEL_DEFAULT", "true")
+        }
+        create("j3") {
+            dimension = "device"
+            // Galaxy J3 2017 (Exynos 7570, 2 GB RAM, Android 9, 32-bit userland): eco preset.
+            // Local model only when the ROM actually exposes an arm64 ABI (checked at runtime).
+            buildConfigField("long", "POLL_INTERVAL_MS", "500L")
+            buildConfigField("int", "HISTORY_SAMPLES", "400")
+            buildConfigField("boolean", "ECO_MODE", "true")
+            buildConfigField("boolean", "LOCAL_MODEL_DEFAULT", "false")
+        }
+        create("a71") {
+            dimension = "device"
+            // Galaxy A71 (Snapdragon 730, 6-8 GB RAM): mid preset; rooted device does heavy work in Termux.
+            buildConfigField("long", "POLL_INTERVAL_MS", "400L")
+            buildConfigField("int", "HISTORY_SAMPLES", "700")
+            buildConfigField("boolean", "ECO_MODE", "true")
+            buildConfigField("boolean", "LOCAL_MODEL_DEFAULT", "false")
+        }
     }
 
     // A stable key makes builds from any machine install over each other. It comes from the
@@ -53,6 +101,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }

@@ -667,6 +667,8 @@ class AgentOrchestrator(
         is ToolCall.CheckTools -> Step(nextId(), StepKind.SHELL, "check " + call.tools.joinToString(", "), "check_tools", args(call), startedAt = now())
         is ToolCall.DeviceInfo -> Step(nextId(), StepKind.SHELL, "device info", "device_info", "{}", startedAt = now())
         is ToolCall.CarData -> Step(nextId(), StepKind.SHELL, "car data", "car_data", "{}", startedAt = now())
+        is ToolCall.CarLiveData -> Step(nextId(), StepKind.SHELL, "live car data ${call.seconds}s", "car_live_data", args(call), startedAt = now())
+        is ToolCall.CarTrips -> Step(nextId(), StepKind.SHELL, "trip journal", "car_trips", "{}", startedAt = now())
         is ToolCall.ViewImage -> Step(nextId(), StepKind.FILE_READ, "look at ${call.path.substringAfterLast('/')}", "view_image", args(call), path = call.path, startedAt = now())
         is ToolCall.PreviewWebapp -> Step(nextId(), StepKind.FILE_READ, "preview ${call.path}", "preview_webapp", args(call), startedAt = now())
         // Audit-only rows: the chat shows these as cards.

@@ -1,0 +1,91 @@
+{
+ "id": "universal_hybrid_obd2",
+ "make": "Universal",
+ "model": "OBD-II hybrid",
+ "engineCode": "EOBD",
+ "engineName": "Any EOBD-compliant hybrid",
+ "fuel": "HYBRID",
+ "yearFrom": 2000,
+ "yearTo": 2035,
+ "protocol": {
+  "sp": "6",
+  "requestHeader": "7DF",
+  "responseFilter": "7E8",
+  "flowControlHeader": "7E0",
+  "flowControlData": "300000",
+  "physicalAddressing": false
+ },
+ "pids": [
+  {
+   "id": "rpm",
+   "label": "Engine RPM",
+   "unit": "rpm",
+   "request": "010C",
+   "bytes": 2,
+   "formula": "(A*256+B)/4"
+  },
+  {
+   "id": "coolant",
+   "label": "Coolant temperature",
+   "unit": "°C",
+   "request": "0105",
+   "bytes": 1,
+   "formula": "A-40",
+   "plausibilityMin": -40,
+   "plausibilityMax": 150
+  },
+  {
+   "id": "throttle",
+   "label": "Accelerator position",
+   "unit": "%",
+   "request": "0111",
+   "bytes": 1,
+   "formula": "A*0.392157",
+   "plausibilityMin": 0,
+   "plausibilityMax": 100
+  },
+  {
+   "id": "engine_load",
+   "label": "Calculated engine load",
+   "unit": "%",
+   "request": "0104",
+   "bytes": 1,
+   "formula": "A*0.392157",
+   "plausibilityMin": 0,
+   "plausibilityMax": 100
+  },
+  {
+   "id": "speed",
+   "label": "Vehicle speed",
+   "unit": "km/h",
+   "request": "011D",
+   "bytes": 1,
+   "formula": "A",
+   "plausibilityMin": 0,
+   "plausibilityMax": 255
+  },
+  {
+   "id": "ambient",
+   "label": "Ambient air temperature",
+   "unit": "°C",
+   "request": "0146",
+   "bytes": 1,
+   "formula": "A-40",
+   "plausibilityMin": -50,
+   "plausibilityMax": 60
+  }
+ ],
+ "dfCodes": {},
+ "notes": [
+  "Universal fallback profile: works with any EOBD-compliant vehicle of this fuel type without a model-specific profile. Idle and sensor ranges are deliberately widened because exact values vary by manufacturer - treat QUESTIONABLE bands loosely and pick a model-specific profile (or build one in Settings) for sharper diagnosis.",
+  "On hybrids the engine cycles on and off at idle: RPM readings and idle-based ranges do not apply. Only coolant and fault codes are judged."
+ ],
+ "healthyRanges": {
+  "WARM_IDLE": {
+   "coolant": {
+    "min": 60,
+    "max": 105
+   }
+  }
+ }
+}

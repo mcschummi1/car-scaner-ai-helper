@@ -131,6 +131,53 @@ internal fun CarScannerSettings(
             ProfileInfo(selected)
         }
 
+        SettingsGroup("Trip journal & watcher") {
+            var watcherOn by remember { mutableStateOf(settings.obdFaultWatcher()) }
+            SwitchRow(
+                "Fault watcher",
+                "Notify when a value goes critical or a fault code is stored - even when the engine feels fine",
+                checked = watcherOn,
+                onChange = {
+                    watcherOn = it
+                    settings.setObdFaultWatcher(it)
+                },
+            )
+            var gpsOn by remember { mutableStateOf(settings.obdGpsEnabled()) }
+            SwitchRow(
+                "GPS speed",
+                "Second speed source: OBD vs GPS disagreement detects wheelspin and sliding",
+                checked = gpsOn,
+                onChange = {
+                    gpsOn = it
+                    settings.setObdGpsEnabled(it)
+                },
+            )
+            var priceText by remember(selectedId) { mutableStateOf(settings.obdFuelPriceFor(selectedId.orEmpty())?.toString() ?: "") }
+            NavRow(
+                "Fuel price (per litre)",
+                value = if (priceText.isNotBlank()) "$priceText currency units" else "Not set - trips show litres only",
+                icon = R.drawable.ic_edit,
+                chevron = false,
+                onClick = { },
+            )
+            androidx.compose.foundation.text.BasicTextField(
+                value = priceText,
+                onValueChange = { text ->
+                    priceText = text.filter { it.isDigit() || it == '.' || it == ',' }.replace(',', '.')
+                    settings.setObdFuelPriceFor(selectedId.orEmpty(), priceText.toDoubleOrNull())
+                },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Palette.TextPrimary),
+                decorationBox = { inner ->
+                    if (priceText.isEmpty()) {
+                        Text("e.g. 1.65", style = MaterialTheme.typography.bodyLarge, color = Palette.TextTertiary)
+                    }
+                    inner()
+                },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            )
+        }
+
         SettingsGroup("Offline cache") {
             NavRow("Clear cached repair notes", icon = R.drawable.ic_trash, onClick = { obdDb.clearFixCache() })
             Note(

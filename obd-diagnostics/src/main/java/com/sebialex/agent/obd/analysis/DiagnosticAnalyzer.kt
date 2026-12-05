@@ -53,19 +53,16 @@ data class Reading(
 /** One flagged deviation from the profile's healthy range, in plain language. */
 data class Anomaly(
     val pidId: String,
-    /** e.g. "MAP: 47 kPa [HIGH - expected 30-36 kPa]". */
+    /** e.g. "MAP: 47 kPa [CRITICAL - healthy 30-36 kPa]". */
     val message: String,
     val severity: Severity,
+    /** Traffic-light band of the flagged value; non-range findings default to RED. */
+    val band: Band = Band.RED,
 ) {
     enum class Severity { HIGH, LOW, NOT_OSCILLATING, STUCK }
 
     /** Compact form used in prompts and in the snapshot. */
-    fun bullet(): String = when (severity) {
-        Severity.HIGH -> message
-        Severity.LOW -> message
-        Severity.NOT_OSCILLATING -> message
-        Severity.STUCK -> message
-    }
+    fun bullet(): String = message
 }
 
 /**
@@ -106,34 +103,38 @@ class DiagnosticAnalyzer {
                     if (spread < range.oscillationSpread) {
                         anomalies += Anomaly(
                             reading.pidId,
-                            "${reading.label}: ${fmt(reading.value)} ${reading.unit} [NOT OSCILLATING - " +
+                            "${reading.label}: ${fmt(reading.value)} ${reading.unit} [CRITICAL - NOT OSCILLATING: " +
                                 "moved only ${fmt(spread)} V over ${window.size} samples, expected ≥ ${range.oscillationSpread} V]",
                             Anomaly.Severity.NOT_OSCILLATING,
+                            Band.RED,
                         )
                     }
                 }
                 continue
             }
-            val min = range.min
-            val max = range.max
-            val expected: String = when {
-                min != null && max != null -> "${fmt(min)}-${fmt(max)} ${reading.unit}"
-                min != null -> ">= ${fmt(min)} ${reading.unit}"
-                max != null -> "<= ${fmt(max)} ${reading.unit}"
-                else -> continue
-            }
-            if (min != null && reading.value < min) {
-                anomalies += Anomaly(
-                    reading.pidId,
-                    "${reading.label}: ${fmt(reading.value)} ${reading.unit} [LOW - expected $expected]",
-                    Anomaly.Severity.LOW,
-                )
-            } else if (max != null && reading.value > max) {
-                anomalies += Anomaly(
-                    reading.pidId,
-                    "${reading.label}: ${fmt(reading.value)} ${reading.unit} [HIGH - expected $expected]",
-                    Anomaly.Severity.HIGH,
-                )
+            if (range.min == null && range.max == null) continue
+            val expected = Bands.expectedText(range, reading.unit)
+            when (Bands.classify(reading.value, range)) {
+                Band.GREEN -> Unit
+                Band.YELLOW -> {
+                    val side = if (range.min != null && reading.value < range.min) "LOW" else "HIGH"
+                    anomalies += Anomaly(
+                        reading.pidId,
+                        "${reading.label}: ${fmt(reading.value)} ${reading.unit} [QUESTIONABLE ($side) - healthy $expected]",
+                        if (side == "LOW") Anomaly.Severity.LOW else Anomaly.Severity.HIGH,
+                        Band.YELLOW,
+                    )
+                }
+                Band.RED -> {
+                    val side = if (range.min != null && reading.value < range.min) "LOW" else "HIGH"
+                    anomalies += Anomaly(
+                        reading.pidId,
+                        "${reading.label}: ${fmt(reading.value)} ${reading.unit} [CRITICAL ($side) - healthy $expected; " +
+                            "engine may still run fine, the ECU is likely compensating - do not ignore]",
+                        if (side == "LOW") Anomaly.Severity.LOW else Anomaly.Severity.HIGH,
+                        Band.RED,
+                    )
+                }
             }
         }
         return anomalies

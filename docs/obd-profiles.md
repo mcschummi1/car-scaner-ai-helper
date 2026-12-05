@@ -71,6 +71,8 @@ One file per vehicle in `src/main/assets/profiles/`, id == file name:
   "healthyRanges": {                   // per operating state, per pid id
     "WARM_IDLE": {
       "rpm": { "min": 700, "max": 850 },
+      // optional explicit QUESTIONABLE zone; derived as 15% past each bound when absent:
+      // "rpm": { "min": 700, "max": 850, "warnMin": 620, "warnMax": 930 }
       "o2_front": { "oscillating": true, "min": 0.10, "max": 0.85, "oscillationSpread": 0.3 }
     }
   },
@@ -121,7 +123,7 @@ time it is opened.
 
 ## Bundled catalog and code tables
 
-The catalog (37 profiles) covers the Dacia/Renault engine families first, then VAG, BMW and
+The catalog (40 profiles) covers the Dacia/Renault engine families first, then VAG, BMW and
 the rest of the common European-market brands:
 
 - **Dacia/Renault (K9K diesel, K4M/K7J petrol)**: Sandero (dCi + TCe), Duster (dCi + petrol),
@@ -137,6 +139,41 @@ the rest of the common European-market brands:
 - **Others** (generic SAE P-codes, decoded by the built-in fallback): Mercedes A 140 (pre-EOBD
   warning) and C 220 CDI, Opel Astra/Corsa, Ford Focus/Fiesta, Peugeot 308, Citroën Berlingo,
   Toyota Corolla/Yaris/Auris/Prius (hybrid), Honda Civic i-CTDi, Kia cee'd, Chevrolet Cruze.
+- **Universal** (3): `universal_petrol_obd2`, `universal_diesel_obd2`, `universal_hybrid_obd2` —
+  generic EOBD fallback profiles with deliberately widened idle/sensor ranges for any car
+  without a model-specific profile. Every bundled profile now also samples vehicle speed (011D)
+  and ambient air temperature (0146), which feed the trip journal and the weather context.
+
+## Trip journal, bands and the live bridge
+
+- **Three-band verdicts**: every healthy range derives a QUESTIONABLE zone (15% past each
+  bound) and a CRITICAL zone. Critical values are reported even when the engine runs fine —
+  modern ECUs compensate early faults for months, and "feels fine" must never hide them.
+- **Trip journal**: recorded automatically while the scanner is connected. Distance (OBD
+  wheelspeed + GPS), fuel from MAF (or a MAP speed-density estimate, labeled as such),
+  idle/urban/mixed/highway/off-road share (from speed + throttle + RPM patterns, never fuel),
+  stops, a 0-100 engine smoothness score, wheelspin (OBD vs GPS speed disagreement), rev-limiter
+  events, cold-engine enrichment, ambient temperature and phone charging share. Stored in plain
+  SQLite (`obd_trips.db`), capped at 200 trips with per-minute aggregates so RAM stays flat.
+- **Garage**: adapters are bound to profiles by MAC, so the right car is selected automatically
+  when an adapter connects.
+- **Fault watcher**: while connected, entering the CRITICAL band or a newly stored fault code
+  posts a (deduplicated) notification — even when the engine feels fine. Toggle in Settings >
+  Car scanner.
+- **Freeze frame**: reading fault codes also captures mode-02 conditions (RPM, speed, load,
+  temperatures, trims at the moment the fault stored).
+- **Fix guides**: the most common codes (P0171, P0299, P0401, P0128, P0420, P0300, P0087,
+  P0234, P2002, P0101, P0135, DF053) ship with an offline step-by-step guide and verify targets.
+- **Mechanic report**: one plain-text report with the snapshot, findings, fault codes + guides,
+  freeze frame, trip journal and replaced parts — shareable to any app (WhatsApp, email,
+  print-to-PDF).
+- **Device flavors**: `s24`, `s22`, `universal`, `j3`, `a71` build-time tuning presets (poll
+  rate, history size, eco mode), refined at runtime by real device specs (RAM, ABIs, charging).
+  The on-device AI model only loads when an arm64 ABI exists (32-bit ROMs like the J3's are
+  detected dynamically, not hardcoded off).
+- **Local model tiers**: on-device diagnoses scale the prompt to the model — tiny (SmolLM2
+  135M/230M/350M), small (Qwen3 0.6B, LFM2.5 1.2B, Gemma 4 E2B) or full (cloud) — and the
+  answer validator checks that causes + a check (+ a verify target beyond tiny) came back.
 
 ### Data sources used
 
@@ -161,8 +198,13 @@ requests, ideally citing the source for each new entry.
 ## Agent ↔ car bridge
 
 The scanner stores its latest `DiagnosticSnapshot` in a process-wide hub, and the chat agent
-has a **`car_data`** tool that reads it: vehicle, operating state, live readings, the
-pre-computed anomalies, fault codes with descriptions and the "already replaced" parts list.
-That means the AI can be asked about the car in any conversation, not only through the
-Diagnose & Fix button. The report also states how old the scan is, and the tool fails with a
-hint when no scan has been made yet.
+has three car tools:
+
+- **`car_data`** — the latest snapshot: vehicle, operating state, live readings, the
+  pre-computed anomalies, fault codes with descriptions and the "already replaced" parts list.
+  States how old the scan is; fails with a hint when no scan has been made yet.
+- **`car_live_data`** (seconds = 5-120) — watches the live stream while the Scanner is open and
+  returns per-sensor trends: first → last, min/max/avg, rising/falling/fluctuating direction,
+  and the operating states seen. Fails when the last sample is older than 20 s.
+- **`car_trips`** — the trip journal: recorded trips with distance, fuel and L/100km, road mix,
+  smoothness, wheelspin, limiter events and the engine-health notes.

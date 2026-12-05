@@ -10,7 +10,9 @@ import android.database.sqlite.SQLiteOpenHelper
  *
  *  - `maintenance`: per-vehicle "already replaced" parts list (vehicle = profile id),
  *  - `fix_cache`: TinyFish grounding + AI diagnoses cached by `engine_code + fault_code`,
- *    readable offline by the compact prompt and the deterministic path.
+ *    readable offline by the compact prompt and the deterministic path,
+ *  - `garage`: which profile belongs to which physical adapter (MAC), so the right car is
+ *    selected automatically when the adapter connects.
  */
 class ObdDb(context: Context) : SQLiteOpenHelper(context, "obd_diagnostics.db", null, DB_VERSION) {
 
@@ -71,6 +73,37 @@ class ObdDb(context: Context) : SQLiteOpenHelper(context, "obd_diagnostics.db", 
         db.delete("fix_cache", null, null)
     }
 
+    // ---- garage: adapter MAC -> profile binding
+
+    /** Binds (or rebinds) an adapter to a profile; pass a null/blank profile to unbind. */
+    fun setGarageBinding(mac: String, profileId: String?) = writableDatabase.use { db ->
+        if (profileId.isNullOrBlank()) {
+            db.delete("garage", "mac = ?", arrayOf(mac))
+        } else {
+            val cv = ContentValues().apply {
+                put("mac", mac)
+                put("profile_id", profileId)
+                put("bound_at", System.currentTimeMillis())
+            }
+            db.insertWithOnConflict("garage", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        }
+    }
+
+    fun garageProfileFor(mac: String): String? = readableDatabase.use { db ->
+        db.rawQuery("SELECT profile_id FROM garage WHERE mac = ?", arrayOf(mac)).use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }
+
+    /** All bindings, oldest binding first. */
+    fun garageBindings(): List<Pair<String, String>> = readableDatabase.use { db ->
+        db.rawQuery("SELECT mac, profile_id FROM garage ORDER BY bound_at", null).use { c ->
+            val out = ArrayList<Pair<String, String>>()
+            while (c.moveToNext()) out += c.getString(0) to c.getString(1)
+            out
+        }
+    }
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE maintenance (" +
@@ -88,15 +121,27 @@ class ObdDb(context: Context) : SQLiteOpenHelper(context, "obd_diagnostics.db", 
                 "created_at INTEGER NOT NULL, " +
                 "PRIMARY KEY (cache_key, query))"
         )
+        db.execSQL(
+            "CREATE TABLE garage (" +
+                "mac TEXT PRIMARY KEY NOT NULL, " +
+                "profile_id TEXT NOT NULL, " +
+                "bound_at INTEGER NOT NULL)"
+        )
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS maintenance")
-        db.execSQL("DROP TABLE IF EXISTS fix_cache")
-        onCreate(db)
+        // v1 -> v2 adds the garage table only - existing maintenance and fix_cache rows survive.
+        if (oldVersion < 2) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS garage (" +
+                    "mac TEXT PRIMARY KEY NOT NULL, " +
+                    "profile_id TEXT NOT NULL, " +
+                    "bound_at INTEGER NOT NULL)"
+            )
+        }
     }
 
     private companion object {
-        const val DB_VERSION = 1
+        const val DB_VERSION = 2
     }
 }

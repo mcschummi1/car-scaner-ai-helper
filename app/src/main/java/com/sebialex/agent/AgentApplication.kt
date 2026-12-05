@@ -152,6 +152,7 @@ class AppContainer(private val app: Application) {
     /** OBD scanner: bundled vehicle profiles and the diagnostic memory (replaced parts, cached fixes). */
     val obdProfiles = com.sebialex.agent.obd.profile.ProfileRepository(app)
     val obdDb = com.sebialex.agent.obd.storage.ObdDb(app)
+    val tripDb = com.sebialex.agent.obd.storage.TripDb(app).also { com.sebialex.agent.obd.storage.TripStore.init(app) }
 
     /** Reasoning support of an on-device model: an on/off switch when it has a thinking mode. */
     private fun localReasoning(id: String): ModelReasoning {

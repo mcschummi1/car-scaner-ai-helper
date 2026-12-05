@@ -295,6 +295,24 @@ class SecureSettings(context: Context) : com.sebialex.agent.domain.agent.KeyPool
     fun obdProfileId(): String? = prefs.getString(KEY_OBD_PROFILE, null)
     fun setObdProfileId(value: String?) = edit { putOrRemove(KEY_OBD_PROFILE, value) }
 
+    /** Fuel price per litre, for the trip journal's money view (null = not configured). */
+    fun obdFuelPrice(): Double? = prefs.getString(KEY_OBD_FUEL_PRICE, null)?.toDoubleOrNull()
+    fun setObdFuelPrice(value: Double?) = edit { putOrRemove(KEY_OBD_FUEL_PRICE, value?.toString()) }
+
+    /** GPS speed as the second speed source (wheelspin detection). Default on. */
+    fun obdGpsEnabled(): Boolean = prefs.getBoolean(KEY_OBD_GPS, true)
+    fun setObdGpsEnabled(value: Boolean) = edit { putBoolean(KEY_OBD_GPS, value) }
+
+    /** Fault watcher: post a notification when a critical band or a new fault code appears. Default on. */
+    fun obdFaultWatcher(): Boolean = prefs.getBoolean(KEY_OBD_WATCHER, true)
+    fun setObdFaultWatcher(value: Boolean) = edit { putBoolean(KEY_OBD_WATCHER, value) }
+
+    /** Fuel price per litre for the trip journal, per profile id (overrides the global price). */
+    fun obdFuelPriceFor(profileId: String): Double? =
+        prefs.getString("obd_fuel_price_$profileId", null)?.toDoubleOrNull() ?: obdFuelPrice()
+    fun setObdFuelPriceFor(profileId: String, value: Double?) =
+        edit { putOrRemove("obd_fuel_price_$profileId", value?.toString()) }
+
     /** Update checks run by themselves when the app starts (Settings > Updates can turn this off). */
     fun updateCheckAtStartup(): Boolean = prefs.getBoolean(KEY_UPDATE_AT_STARTUP, true)
     fun setUpdateCheckAtStartup(value: Boolean) = edit { putBoolean(KEY_UPDATE_AT_STARTUP, value) }
@@ -758,6 +776,9 @@ class SecureSettings(context: Context) : com.sebialex.agent.domain.agent.KeyPool
         private const val KEY_ASK_WEB = "ask_before_web"
         private const val KEY_UPDATE_AT_STARTUP = "update_check_at_startup"
         private const val KEY_OBD_PROFILE = "obd_profile_id"
+        private const val KEY_OBD_FUEL_PRICE = "obd_fuel_price"
+        private const val KEY_OBD_GPS = "obd_gps_enabled"
+        private const val KEY_OBD_WATCHER = "obd_fault_watcher"
         private const val KEY_AUTO_APPROVE = "auto_approve_actions"
     private const val KEY_SHIZUKU_SHELL = "shizuku_shell_v1"
         private const val KEY_SUBAGENTS_ON = "subagents_on"

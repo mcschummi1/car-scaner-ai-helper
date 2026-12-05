@@ -1,0 +1,172 @@
+{
+ "id": "universal_diesel_obd2",
+ "make": "Universal",
+ "model": "OBD-II diesel",
+ "engineCode": "EOBD",
+ "engineName": "Any EOBD-compliant diesel engine",
+ "fuel": "DIESEL",
+ "yearFrom": 2004,
+ "yearTo": 2035,
+ "protocol": {
+  "sp": "6",
+  "requestHeader": "7DF",
+  "responseFilter": "7E8",
+  "flowControlHeader": "7E0",
+  "flowControlData": "300000",
+  "physicalAddressing": false
+ },
+ "pids": [
+  {
+   "id": "rpm",
+   "label": "Engine RPM",
+   "unit": "rpm",
+   "request": "010C",
+   "bytes": 2,
+   "formula": "(A*256+B)/4"
+  },
+  {
+   "id": "coolant",
+   "label": "Coolant temperature",
+   "unit": "°C",
+   "request": "0105",
+   "bytes": 1,
+   "formula": "A-40",
+   "plausibilityMin": -40,
+   "plausibilityMax": 150
+  },
+  {
+   "id": "iat",
+   "label": "Intake air temperature",
+   "unit": "°C",
+   "request": "010F",
+   "bytes": 1,
+   "formula": "A-40",
+   "plausibilityMin": -40,
+   "plausibilityMax": 120
+  },
+  {
+   "id": "map",
+   "label": "Intake manifold pressure",
+   "unit": "kPa",
+   "request": "010B",
+   "bytes": 1,
+   "formula": "A*0.079",
+   "plausibilityMin": 0,
+   "plausibilityMax": 255
+  },
+  {
+   "id": "fuel_rail_pressure",
+   "label": "Fuel rail pressure (direct)",
+   "unit": "kPa",
+   "request": "0123",
+   "bytes": 2,
+   "formula": "(A*256+B)*10",
+   "plausibilityMin": 0,
+   "plausibilityMax": 180000
+  },
+  {
+   "id": "egt",
+   "label": "Exhaust gas temperature (bank 1)",
+   "unit": "°C",
+   "request": "015C",
+   "bytes": 2,
+   "formula": "(A*256+B)*0.1-40",
+   "plausibilityMin": -40,
+   "plausibilityMax": 1200
+  },
+  {
+   "id": "throttle",
+   "label": "[ECM] Throttle (accelerator) position",
+   "unit": "%",
+   "request": "0111",
+   "bytes": 1,
+   "formula": "A*0.392157",
+   "plausibilityMin": 0,
+   "plausibilityMax": 100
+  },
+  {
+   "id": "engine_load",
+   "label": "Calculated engine load",
+   "unit": "%",
+   "request": "0104",
+   "bytes": 1,
+   "formula": "A*0.392157",
+   "plausibilityMin": 0,
+   "plausibilityMax": 100
+  },
+  {
+   "id": "speed",
+   "label": "Vehicle speed",
+   "unit": "km/h",
+   "request": "011D",
+   "bytes": 1,
+   "formula": "A",
+   "plausibilityMin": 0,
+   "plausibilityMax": 255
+  },
+  {
+   "id": "ambient",
+   "label": "Ambient air temperature",
+   "unit": "°C",
+   "request": "0146",
+   "bytes": 1,
+   "formula": "A-40",
+   "plausibilityMin": -50,
+   "plausibilityMax": 60
+  }
+ ],
+ "dfCodes": {},
+ "notes": [
+  "Universal fallback profile: works with any EOBD-compliant vehicle of this fuel type without a model-specific profile. Idle and sensor ranges are deliberately widened because exact values vary by manufacturer - treat QUESTIONABLE bands loosely and pick a model-specific profile (or build one in Settings) for sharper diagnosis.",
+  "EOBD became mandatory for EU diesel cars in 2004 - older diesels may not answer an ELM327 at all.",
+  "Rail pressure at idle varies by system (common-rail ~200-350 bar); treat QUESTIONABLE rail bands loosely."
+ ],
+ "healthyRanges": {
+  "COLD_START": {
+   "rpm": {
+    "min": 800,
+    "max": 1300
+   },
+   "coolant": {
+    "max": 40
+   }
+  },
+  "WARM_IDLE": {
+   "rpm": {
+    "min": 700,
+    "max": 950
+   },
+   "coolant": {
+    "min": 80,
+    "max": 105
+   },
+   "map": {
+    "min": 25,
+    "max": 45
+   },
+   "fuel_rail_pressure": {
+    "min": 20000,
+    "max": 42000
+   },
+   "egt": {
+    "min": 60,
+    "max": 250
+   }
+  },
+  "HIGH_IDLE_2500": {
+   "rpm": {
+    "min": 2300,
+    "max": 2700
+   },
+   "map": {
+    "min": 30,
+    "max": 60
+   }
+  },
+  "OVERRUN": {
+   "map": {
+    "max": 55
+   }
+  }
+ }
+}

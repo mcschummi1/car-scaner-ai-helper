@@ -1,414 +1,434 @@
 {
-  "id": "dacia_sandero_1.5_k9k",
-  "make": "Dacia",
-  "model": "Sandero",
-  "engineCode": "K9K",
-  "engineName": "1.5 dCi diesel (K9K)",
-  "fuel": "DIESEL",
-  "yearFrom": 2008,
-  "yearTo": 2021,
-  "protocol": {
-    "sp": "6",
-    "requestHeader": "7E0",
-    "responseFilter": "7E8",
-    "flowControlHeader": "7E0",
-    "flowControlData": "300000",
-    "physicalAddressing": true
+ "id": "dacia_sandero_1.5_k9k",
+ "make": "Dacia",
+ "model": "Sandero",
+ "engineCode": "K9K",
+ "engineName": "1.5 dCi diesel (K9K)",
+ "fuel": "DIESEL",
+ "yearFrom": 2008,
+ "yearTo": 2021,
+ "protocol": {
+  "sp": "6",
+  "requestHeader": "7E0",
+  "responseFilter": "7E8",
+  "flowControlHeader": "7E0",
+  "flowControlData": "300000",
+  "physicalAddressing": true
+ },
+ "pids": [
+  {
+   "id": "rpm",
+   "label": "Engine RPM",
+   "unit": "rpm",
+   "request": "010C",
+   "bytes": 2,
+   "formula": "(A*256+B)/4"
   },
-  "pids": [
-    {
-      "id": "rpm",
-      "label": "Engine RPM",
-      "unit": "rpm",
-      "request": "010C",
-      "bytes": 2,
-      "formula": "(A*256+B)/4"
-    },
-    {
-      "id": "coolant",
-      "label": "Coolant temperature",
-      "unit": "°C",
-      "request": "0105",
-      "bytes": 1,
-      "formula": "A-40",
-      "plausibilityMin": -40,
-      "plausibilityMax": 150
-    },
-    {
-      "id": "iat",
-      "label": "Intake air temperature",
-      "unit": "°C",
-      "request": "010F",
-      "bytes": 1,
-      "formula": "A-40",
-      "plausibilityMin": -40,
-      "plausibilityMax": 120
-    },
-    {
-      "id": "map",
-      "label": "Intake manifold pressure",
-      "unit": "kPa",
-      "request": "010B",
-      "bytes": 1,
-      "formula": "A*0.079",
-      "plausibilityMin": 0,
-      "plausibilityMax": 255
-    },
-    {
-      "id": "fuel_rail_pressure",
-      "label": "Fuel rail pressure (direct)",
-      "unit": "kPa",
-      "request": "0123",
-      "bytes": 2,
-      "formula": "(A*256+B)*10",
-      "plausibilityMin": 0,
-      "plausibilityMax": 180000
-    },
-    {
-      "id": "egt",
-      "label": "Exhaust gas temperature (bank 1)",
-      "unit": "°C",
-      "request": "015C",
-      "bytes": 2,
-      "formula": "(A*256+B)*0.1-40",
-      "plausibilityMin": -40,
-      "plausibilityMax": 1200
-    },
-    {
-      "id": "throttle",
-      "label": "[ECM] Throttle (accelerator) position",
-      "unit": "%",
-      "request": "0111",
-      "bytes": 1,
-      "formula": "A*0.392157",
-      "plausibilityMin": 0,
-      "plausibilityMax": 100
-    },
-    {
-      "id": "engine_load",
-      "label": "Calculated engine load",
-      "unit": "%",
-      "request": "0104",
-      "bytes": 1,
-      "formula": "A*0.392157",
-      "plausibilityMin": 0,
-      "plausibilityMax": 100
-    },
-    {
-      "id": "dpf_soot_mass",
-      "label": "DPF soot mass",
-      "unit": "g",
-      "request": "22242C",
-      "bytes": 2,
-      "formula": "(A*256+B)/100",
-      "plausibilityMin": 0,
-      "plausibilityMax": 40
-    },
-    {
-      "id": "dpf_diff_pressure",
-      "label": "DPF differential pressure",
-      "unit": "mbar",
-      "request": "222542",
-      "bytes": 2,
-      "formula": "(A*256+B)-32768",
-      "plausibilityMin": -100,
-      "plausibilityMax": 350
-    },
-    {
-      "id": "dpf_regen_distance",
-      "label": "Distance since last regeneration",
-      "unit": "km",
-      "request": "2224A9",
-      "bytes": 3,
-      "formula": "A*65536+B*256+C",
-      "plausibilityMin": 0,
-      "plausibilityMax": 3000
-    },
-    {
-      "id": "dpf_regen_since_replace",
-      "label": "Distance since DPF replacement",
-      "unit": "km",
-      "request": "2224BB",
-      "bytes": 3,
-      "formula": "A*65536+B*256+C",
-      "plausibilityMin": 0,
-      "plausibilityMax": 400000
-    },
-    {
-      "id": "dpf_inlet_temp",
-      "label": "DPF inlet temperature",
-      "unit": "°C",
-      "request": "222442",
-      "bytes": 2,
-      "formula": "((A*256+B)-2730)/10",
-      "plausibilityMin": -40,
-      "plausibilityMax": 900
-    },
-    {
-      "id": "engine_torque",
-      "label": "Engine torque",
-      "unit": "Nm",
-      "request": "222004",
-      "bytes": 2,
-      "formula": "((A*256+B)-12800)/32",
-      "plausibilityMin": -100,
-      "plausibilityMax": 500
-    },
-    {
-      "id": "ecu_voltage",
-      "label": "ECU supply voltage",
-      "unit": "V",
-      "request": "222005",
-      "bytes": 2,
-      "formula": "(A*256+B)/100",
-      "plausibilityMin": 0,
-      "plausibilityMax": 20
-    },
-    {
-      "id": "odometer",
-      "label": "Odometer",
-      "unit": "km",
-      "request": "222006",
-      "bytes": 3,
-      "formula": "A*65536+B*256+C",
-      "plausibilityMin": 0,
-      "plausibilityMax": 2000000
-    },
-    {
-      "id": "fuel_temp",
-      "label": "Fuel temperature",
-      "unit": "°C",
-      "request": "222008",
-      "bytes": 2,
-      "formula": "((A*256+B)-2730)/10",
-      "plausibilityMin": -40,
-      "plausibilityMax": 120
-    },
-    {
-      "id": "atmos_pressure",
-      "label": "Atmospheric pressure",
-      "unit": "mbar",
-      "request": "222009",
-      "bytes": 2,
-      "formula": "A*256+B",
-      "plausibilityMin": 300,
-      "plausibilityMax": 1200
-    },
-    {
-      "id": "maf_enhanced",
-      "label": "Measured mass air flow",
-      "unit": "kg/h",
-      "request": "2224F2",
-      "bytes": 2,
-      "formula": "(A*256+B)/10",
-      "plausibilityMin": 0,
-      "plausibilityMax": 500
-    },
-    {
-      "id": "inj_quantity",
-      "label": "Injected fuel quantity per stroke",
-      "unit": "mg/stroke",
-      "request": "22280D",
-      "bytes": 2,
-      "formula": "(A*256+B)/100",
-      "plausibilityMin": 0,
-      "plausibilityMax": 150
-    },
-    {
-      "id": "throttle_abs_enhanced",
-      "label": "Absolute throttle position (enhanced)",
-      "unit": "%",
-      "request": "2224CA",
-      "bytes": 2,
-      "formula": "(A*256+B)/20.491",
-      "plausibilityMin": 0,
-      "plausibilityMax": 100
-    },
-    {
-      "id": "egr_position",
-      "label": "EGR valve position",
-      "unit": "%",
-      "request": "22242A",
-      "bytes": 2,
-      "formula": "(A*256+B)/20.4918",
-      "plausibilityMin": 0,
-      "plausibilityMax": 100
-    }
-  ],
-  "healthyRanges": {
-    "COLD_START": {
-      "rpm": {
-        "min": 900,
-        "max": 1500
-      },
-      "coolant": {
-        "max": 40
-      }
-    },
-    "WARM_IDLE": {
-      "rpm": {
-        "min": 750,
-        "max": 900
-      },
-      "coolant": {
-        "min": 80,
-        "max": 105
-      },
-      "map": {
-        "min": 28,
-        "max": 38
-      },
-      "fuel_rail_pressure": {
-        "min": 23000,
-        "max": 35000
-      },
-      "egt": {
-        "min": 60,
-        "max": 220
-      }
-    },
-    "HIGH_IDLE_2500": {
-      "rpm": {
-        "min": 2300,
-        "max": 2700
-      },
-      "fuel_rail_pressure": {
-        "min": 30000,
-        "max": 60000
-      },
-      "egt": {
-        "min": 120,
-        "max": 450
-      }
-    },
-    "OVERRUN": {
-      "map": {
-        "max": 50
-      }
-    }
+  {
+   "id": "coolant",
+   "label": "Coolant temperature",
+   "unit": "°C",
+   "request": "0105",
+   "bytes": 1,
+   "formula": "A-40",
+   "plausibilityMin": -40,
+   "plausibilityMax": 150
   },
-  "dfCodes": {
-    "DF001": "Injection - Coolant temperature sensor circuit",
-    "DF002": "Injection - Air temperature sensor circuit",
-    "DF004": "Injection - Boost pressure sensor circuit (P012A)",
-    "DF007": "Injection - Rail pressure sensor circuit (P0190)",
-    "DF011": "Injection - Sensor feed voltage no. 1",
-    "DF012": "Injection - Sensor supply voltage no. 2 (P0651)",
-    "DF013": "Injection - Sensor supply voltage no. 3 (P0697)",
-    "DF015": "Injection - Main relay control circuit (P0657)",
-    "DF025": "Injection - Glow plug control unit diagnostic line (P0380)",
-    "DF026": "Injection - Injector control circuit, cylinder 1 (P0201)",
-    "DF027": "Injection - Injector control circuit, cylinder 2 (P0202)",
-    "DF028": "Injection - Injector control circuit, cylinder 3 (P0203)",
-    "DF029": "Injection - Injector control circuit, cylinder 4 (P0204)",
-    "DF032": "Injection - Heating element 1 relay control circuit",
-    "DF033": "Injection - Heating element 2 relay control circuit",
-    "DF034": "Injection - Additional heater 3 relay control circuit (P1643)",
-    "DF038": "Injection - ECU internal fault (P0606)",
-    "DF046": "Injection - Battery voltage",
-    "DF047": "Injection - Computer supply voltage",
-    "DF048": "Transmission - Vehicle speed signal",
-    "DF050": "Injection - Brake switch circuit (P0571)",
-    "DF051": "Injection - Cruise control/speed limiter function",
-    "DF052": "Injection - Injector control circuit",
-    "DF053": "Injection - Rail pressure regulation function (associated DTC P0089)",
-    "DF054": "Injection - Turbocharging solenoid valve control circuit",
-    "DF056": "Injection - Air flow sensor circuit",
-    "DF059": "Injection - Misfires on cylinder 1",
-    "DF060": "Injection - Misfires on cylinder 2",
-    "DF061": "Injection - Misfires on cylinder 3",
-    "DF062": "Injection - Misfires on cylinder 4",
-    "DF078": "Injection - Motorised throttle control circuit",
-    "DF079": "Injection - Motorised throttle valve automatic control",
-    "DF084": "Injection - Actuator relay control circuit",
-    "DF090": "Injection - Vehicle speed sensor circuit (P0500)",
-    "DF091": "Injection - Vehicle speed signal",
-    "DF098": "Injection - Fuel temperature sensor circuit",
-    "DF101": "Multiplexed link with the ESP/ABS - trajectory control (C121)",
-    "DF1069": "Injection - Heater plugs not configured",
-    "DF107": "Injection - Computer memory",
-    "DF119": "Injection - Camshaft sensor signal",
-    "DF120": "Injection - Engine speed sensor signal",
-    "DF151": "Injection - Main relay circuit",
-    "DF154": "Injection - Flywheel signal sensor circuit",
-    "DF165": "Injection - Accelerator pedal position sensor circuit",
-    "DF195": "Injection - Camshaft / crankshaft sensor correlation (P0016)",
-    "DF196": "Injection - Pedal sensor circuit gang 1",
-    "DF198": "Injection - Pedal sensor circuit gang 2",
-    "DF200": "Injection - Atmospheric pressure sensor",
-    "DF209": "Injection - EGR valve position sensor circuit",
-    "DF228": "Injection - Brake signal",
-    "DF249": "Injection - Injector control",
-    "DF265": "Injection - Injector no. 1",
-    "DF266": "Injection - Injector no. 2",
-    "DF267": "Injection - Injector no. 3",
-    "DF268": "Injection - Injector no. 4",
-    "DF272": "Injection - EGR valve control circuit",
-    "DF293": "Injection - Water in diesel fuel sensor",
-    "DF297": "Injection - Particle filter",
-    "DF304": "Injection - EGR by-pass circuit",
-    "DF308": "Injection - Clogged particle filter",
-    "DF309": "Injection - Particle filter downstream temp. sensor",
-    "DF310": "Injection - Particle filter upstream temp. sensor",
-    "DF311": "Injection - Failed regenerations limit exceeded",
-    "DF315": "Injection - Particle filter diff. pressure sensor",
-    "DF319": "Injection - Camshaft sensor circuit (P0340)",
-    "DF323": "Injection - Intake air damper / throttle body (P2119)",
-    "DF333": "Injection - Injection/automatic transmission connection",
-    "DF342": "Injection - Engine warning light (MIL) control circuit (P0650)",
-    "DF374": "Injection - ECU internal fault (P060B)",
-    "DF394": "Injection - Catalytic converter efficiency fault (P0420)",
-    "DF398": "Injection - Fuel circuit operating fault",
-    "DF409": "Injection - Fuel level sensor circuit (P0461)",
-    "DF410": "Injection - Instrument panel connection",
-    "DF436": "Injection - Detection of engine misfiring",
-    "DF455": "Injection - Low fuel level signal",
-    "DF457": "Injection - Flywheel target",
-    "DF532": "Injection - Alternator charge signal",
-    "DF559": "Injection - Cooling fan low-speed relay control (P0480)",
-    "DF567": "Injection - ECU internal fault (P160C)",
-    "DF569": "Injection - Turbocharging circuit",
-    "DF619": "Injection - EGR valve stuck open (P0402)",
-    "DF623": "Injection - Closing brake signal",
-    "DF631": "Injection - Brake switch information (P0703)",
-    "DF641": "Injection - Air intake flap circuit (P2100)",
-    "DF644": "Injection - Fuel flow regulator circuit (P0001)",
-    "DF645": "Injection - Damper valve position regulation",
-    "DF646": "Injection - Damper valve position sensor",
-    "DF647": "Injection - EGR valve position regulation",
-    "DF650": "Injection - Accelerator pedal position signal",
-    "DF651": "Injection - Turbine upstream pressure sensor circuit",
-    "DF652": "Injection - Turbine upstream temperature sensor circuit",
-    "DF653": "Injection - Injector calibration, cylinder 1 (P0263)",
-    "DF654": "Injection - Injector calibration, cylinder 2 (P0266)",
-    "DF655": "Injection - Injector calibration, cylinder 3 (P0269)",
-    "DF656": "Injection - Injector calibration, cylinder 4 (P0272)",
-    "DF717": "Injection - Particle filter upstream pressure",
-    "DF721": "Injection - Engine overheating (P0217)",
-    "DF771": "Injection - Fuel flow regulator adaptation (P0002)",
-    "DF778": "Injection - Exhaust temperature (turbine inlet) plausibility (P2080)",
-    "DF885": "Injection - Rail pressure too low (P0087)",
-    "DF887": "Injection - Brake / accelerator pedal position consistency (P0226)",
-    "DF890": "Injection - Movement during particle filter regeneration",
-    "DF891": "Injection - Group 1 injectors supply",
-    "DF892": "Injection - Group 2 injectors supply",
-    "DF895": "Injection - Pressure regulation on rail",
-    "DF896": "Injection - Pressure regulation on pump",
-    "DF897": "Injection - Pressure regulation circuit on pump",
-    "DF898": "Injection - Pressure regulation circuit on rail",
-    "DF899": "Injection - Regeneration temperature threshold limit exceeded",
-    "DF974": "Injection - Accelerator pedal sensor, track 1 (P0225)",
-    "DF975": "Injection - Accelerator pedal sensor, track 2 (P2120)",
-    "DF987": "Injection - Cruise control / speed limiter buttons (P0575)",
-    "DF991": "Injection - Particulate filter fuel injector control circuit (P1205)",
-    "DF992": "Injection - Additional heater 1 relay control (P1644)",
-    "DF993": "Injection - Additional heater 2 relay control (P1645)",
-    "DF994": "Injection - Additional heater 3 relay control (P1646)",
-    "DF997": "Injection - Control unit - heating elements connection"
+  {
+   "id": "iat",
+   "label": "Intake air temperature",
+   "unit": "°C",
+   "request": "010F",
+   "bytes": 1,
+   "formula": "A-40",
+   "plausibilityMin": -40,
+   "plausibilityMax": 120
   },
-  "notes": [
-    "DPF soot mass, distance since last regeneration and true boost pressure are NOT available as standard SAE PIDs: on the K9K they live in Renault/Dacia enhanced modes (21/22) and are welcome as pull-request additions with a documented source, see docs/obd-profiles.md.",
-    "Enhanced DPF and engine PIDs are UDS mode-22 requests over physical addressing 7E0→7E8, taken from the MIT-licensed community K9K PID lists (MeganeClubUkraine/k9k_pids) and verified against a real 1.5 dCi capture (ptz0n/kangoo-obd). Regeneration-status DIDs (2434/246D/2166) are bitmasks and are not polled here.",
-    "DF (manufacturer) code descriptions are compiled from public Renault/Dacia fault-code databases (CarCoding) cross-checked with the DF/OBD-II pairings on gowtuning.com, eobdcode.com and renaultforums.co.uk; treat them as reference, not gospel. Renault numbers faults per ECU, so a DF code from the ABS/UCH can mean something else."
-  ]
+  {
+   "id": "map",
+   "label": "Intake manifold pressure",
+   "unit": "kPa",
+   "request": "010B",
+   "bytes": 1,
+   "formula": "A*0.079",
+   "plausibilityMin": 0,
+   "plausibilityMax": 255
+  },
+  {
+   "id": "fuel_rail_pressure",
+   "label": "Fuel rail pressure (direct)",
+   "unit": "kPa",
+   "request": "0123",
+   "bytes": 2,
+   "formula": "(A*256+B)*10",
+   "plausibilityMin": 0,
+   "plausibilityMax": 180000
+  },
+  {
+   "id": "egt",
+   "label": "Exhaust gas temperature (bank 1)",
+   "unit": "°C",
+   "request": "015C",
+   "bytes": 2,
+   "formula": "(A*256+B)*0.1-40",
+   "plausibilityMin": -40,
+   "plausibilityMax": 1200
+  },
+  {
+   "id": "throttle",
+   "label": "[ECM] Throttle (accelerator) position",
+   "unit": "%",
+   "request": "0111",
+   "bytes": 1,
+   "formula": "A*0.392157",
+   "plausibilityMin": 0,
+   "plausibilityMax": 100
+  },
+  {
+   "id": "engine_load",
+   "label": "Calculated engine load",
+   "unit": "%",
+   "request": "0104",
+   "bytes": 1,
+   "formula": "A*0.392157",
+   "plausibilityMin": 0,
+   "plausibilityMax": 100
+  },
+  {
+   "id": "dpf_soot_mass",
+   "label": "DPF soot mass",
+   "unit": "g",
+   "request": "22242C",
+   "bytes": 2,
+   "formula": "(A*256+B)/100",
+   "plausibilityMin": 0,
+   "plausibilityMax": 40
+  },
+  {
+   "id": "dpf_diff_pressure",
+   "label": "DPF differential pressure",
+   "unit": "mbar",
+   "request": "222542",
+   "bytes": 2,
+   "formula": "(A*256+B)-32768",
+   "plausibilityMin": -100,
+   "plausibilityMax": 350
+  },
+  {
+   "id": "dpf_regen_distance",
+   "label": "Distance since last regeneration",
+   "unit": "km",
+   "request": "2224A9",
+   "bytes": 3,
+   "formula": "A*65536+B*256+C",
+   "plausibilityMin": 0,
+   "plausibilityMax": 3000
+  },
+  {
+   "id": "dpf_regen_since_replace",
+   "label": "Distance since DPF replacement",
+   "unit": "km",
+   "request": "2224BB",
+   "bytes": 3,
+   "formula": "A*65536+B*256+C",
+   "plausibilityMin": 0,
+   "plausibilityMax": 400000
+  },
+  {
+   "id": "dpf_inlet_temp",
+   "label": "DPF inlet temperature",
+   "unit": "°C",
+   "request": "222442",
+   "bytes": 2,
+   "formula": "((A*256+B)-2730)/10",
+   "plausibilityMin": -40,
+   "plausibilityMax": 900
+  },
+  {
+   "id": "engine_torque",
+   "label": "Engine torque",
+   "unit": "Nm",
+   "request": "222004",
+   "bytes": 2,
+   "formula": "((A*256+B)-12800)/32",
+   "plausibilityMin": -100,
+   "plausibilityMax": 500
+  },
+  {
+   "id": "ecu_voltage",
+   "label": "ECU supply voltage",
+   "unit": "V",
+   "request": "222005",
+   "bytes": 2,
+   "formula": "(A*256+B)/100",
+   "plausibilityMin": 0,
+   "plausibilityMax": 20
+  },
+  {
+   "id": "odometer",
+   "label": "Odometer",
+   "unit": "km",
+   "request": "222006",
+   "bytes": 3,
+   "formula": "A*65536+B*256+C",
+   "plausibilityMin": 0,
+   "plausibilityMax": 2000000
+  },
+  {
+   "id": "fuel_temp",
+   "label": "Fuel temperature",
+   "unit": "°C",
+   "request": "222008",
+   "bytes": 2,
+   "formula": "((A*256+B)-2730)/10",
+   "plausibilityMin": -40,
+   "plausibilityMax": 120
+  },
+  {
+   "id": "atmos_pressure",
+   "label": "Atmospheric pressure",
+   "unit": "mbar",
+   "request": "222009",
+   "bytes": 2,
+   "formula": "A*256+B",
+   "plausibilityMin": 300,
+   "plausibilityMax": 1200
+  },
+  {
+   "id": "maf_enhanced",
+   "label": "Measured mass air flow",
+   "unit": "kg/h",
+   "request": "2224F2",
+   "bytes": 2,
+   "formula": "(A*256+B)/10",
+   "plausibilityMin": 0,
+   "plausibilityMax": 500
+  },
+  {
+   "id": "inj_quantity",
+   "label": "Injected fuel quantity per stroke",
+   "unit": "mg/stroke",
+   "request": "22280D",
+   "bytes": 2,
+   "formula": "(A*256+B)/100",
+   "plausibilityMin": 0,
+   "plausibilityMax": 150
+  },
+  {
+   "id": "throttle_abs_enhanced",
+   "label": "Absolute throttle position (enhanced)",
+   "unit": "%",
+   "request": "2224CA",
+   "bytes": 2,
+   "formula": "(A*256+B)/20.491",
+   "plausibilityMin": 0,
+   "plausibilityMax": 100
+  },
+  {
+   "id": "egr_position",
+   "label": "EGR valve position",
+   "unit": "%",
+   "request": "22242A",
+   "bytes": 2,
+   "formula": "(A*256+B)/20.4918",
+   "plausibilityMin": 0,
+   "plausibilityMax": 100
+  },
+  {
+   "id": "speed",
+   "label": "Vehicle speed",
+   "unit": "km/h",
+   "request": "011D",
+   "bytes": 1,
+   "formula": "A",
+   "plausibilityMin": 0,
+   "plausibilityMax": 255
+  },
+  {
+   "id": "ambient",
+   "label": "Ambient air temperature",
+   "unit": "°C",
+   "request": "0146",
+   "bytes": 1,
+   "formula": "A-40",
+   "plausibilityMin": -50,
+   "plausibilityMax": 60
+  }
+ ],
+ "healthyRanges": {
+  "COLD_START": {
+   "rpm": {
+    "min": 900,
+    "max": 1500
+   },
+   "coolant": {
+    "max": 40
+   }
+  },
+  "WARM_IDLE": {
+   "rpm": {
+    "min": 750,
+    "max": 900
+   },
+   "coolant": {
+    "min": 80,
+    "max": 105
+   },
+   "map": {
+    "min": 28,
+    "max": 38
+   },
+   "fuel_rail_pressure": {
+    "min": 23000,
+    "max": 35000
+   },
+   "egt": {
+    "min": 60,
+    "max": 220
+   }
+  },
+  "HIGH_IDLE_2500": {
+   "rpm": {
+    "min": 2300,
+    "max": 2700
+   },
+   "fuel_rail_pressure": {
+    "min": 30000,
+    "max": 60000
+   },
+   "egt": {
+    "min": 120,
+    "max": 450
+   }
+  },
+  "OVERRUN": {
+   "map": {
+    "max": 50
+   }
+  }
+ },
+ "dfCodes": {
+  "DF001": "Injection - Coolant temperature sensor circuit",
+  "DF002": "Injection - Air temperature sensor circuit",
+  "DF004": "Injection - Boost pressure sensor circuit (P012A)",
+  "DF007": "Injection - Rail pressure sensor circuit (P0190)",
+  "DF011": "Injection - Sensor feed voltage no. 1",
+  "DF012": "Injection - Sensor supply voltage no. 2 (P0651)",
+  "DF013": "Injection - Sensor supply voltage no. 3 (P0697)",
+  "DF015": "Injection - Main relay control circuit (P0657)",
+  "DF025": "Injection - Glow plug control unit diagnostic line (P0380)",
+  "DF026": "Injection - Injector control circuit, cylinder 1 (P0201)",
+  "DF027": "Injection - Injector control circuit, cylinder 2 (P0202)",
+  "DF028": "Injection - Injector control circuit, cylinder 3 (P0203)",
+  "DF029": "Injection - Injector control circuit, cylinder 4 (P0204)",
+  "DF032": "Injection - Heating element 1 relay control circuit",
+  "DF033": "Injection - Heating element 2 relay control circuit",
+  "DF034": "Injection - Additional heater 3 relay control circuit (P1643)",
+  "DF038": "Injection - ECU internal fault (P0606)",
+  "DF046": "Injection - Battery voltage",
+  "DF047": "Injection - Computer supply voltage",
+  "DF048": "Transmission - Vehicle speed signal",
+  "DF050": "Injection - Brake switch circuit (P0571)",
+  "DF051": "Injection - Cruise control/speed limiter function",
+  "DF052": "Injection - Injector control circuit",
+  "DF053": "Injection - Rail pressure regulation function (associated DTC P0089)",
+  "DF054": "Injection - Turbocharging solenoid valve control circuit",
+  "DF056": "Injection - Air flow sensor circuit",
+  "DF059": "Injection - Misfires on cylinder 1",
+  "DF060": "Injection - Misfires on cylinder 2",
+  "DF061": "Injection - Misfires on cylinder 3",
+  "DF062": "Injection - Misfires on cylinder 4",
+  "DF078": "Injection - Motorised throttle control circuit",
+  "DF079": "Injection - Motorised throttle valve automatic control",
+  "DF084": "Injection - Actuator relay control circuit",
+  "DF090": "Injection - Vehicle speed sensor circuit (P0500)",
+  "DF091": "Injection - Vehicle speed signal",
+  "DF098": "Injection - Fuel temperature sensor circuit",
+  "DF101": "Multiplexed link with the ESP/ABS - trajectory control (C121)",
+  "DF1069": "Injection - Heater plugs not configured",
+  "DF107": "Injection - Computer memory",
+  "DF119": "Injection - Camshaft sensor signal",
+  "DF120": "Injection - Engine speed sensor signal",
+  "DF151": "Injection - Main relay circuit",
+  "DF154": "Injection - Flywheel signal sensor circuit",
+  "DF165": "Injection - Accelerator pedal position sensor circuit",
+  "DF195": "Injection - Camshaft / crankshaft sensor correlation (P0016)",
+  "DF196": "Injection - Pedal sensor circuit gang 1",
+  "DF198": "Injection - Pedal sensor circuit gang 2",
+  "DF200": "Injection - Atmospheric pressure sensor",
+  "DF209": "Injection - EGR valve position sensor circuit",
+  "DF228": "Injection - Brake signal",
+  "DF249": "Injection - Injector control",
+  "DF265": "Injection - Injector no. 1",
+  "DF266": "Injection - Injector no. 2",
+  "DF267": "Injection - Injector no. 3",
+  "DF268": "Injection - Injector no. 4",
+  "DF272": "Injection - EGR valve control circuit",
+  "DF293": "Injection - Water in diesel fuel sensor",
+  "DF297": "Injection - Particle filter",
+  "DF304": "Injection - EGR by-pass circuit",
+  "DF308": "Injection - Clogged particle filter",
+  "DF309": "Injection - Particle filter downstream temp. sensor",
+  "DF310": "Injection - Particle filter upstream temp. sensor",
+  "DF311": "Injection - Failed regenerations limit exceeded",
+  "DF315": "Injection - Particle filter diff. pressure sensor",
+  "DF319": "Injection - Camshaft sensor circuit (P0340)",
+  "DF323": "Injection - Intake air damper / throttle body (P2119)",
+  "DF333": "Injection - Injection/automatic transmission connection",
+  "DF342": "Injection - Engine warning light (MIL) control circuit (P0650)",
+  "DF374": "Injection - ECU internal fault (P060B)",
+  "DF394": "Injection - Catalytic converter efficiency fault (P0420)",
+  "DF398": "Injection - Fuel circuit operating fault",
+  "DF409": "Injection - Fuel level sensor circuit (P0461)",
+  "DF410": "Injection - Instrument panel connection",
+  "DF436": "Injection - Detection of engine misfiring",
+  "DF455": "Injection - Low fuel level signal",
+  "DF457": "Injection - Flywheel target",
+  "DF532": "Injection - Alternator charge signal",
+  "DF559": "Injection - Cooling fan low-speed relay control (P0480)",
+  "DF567": "Injection - ECU internal fault (P160C)",
+  "DF569": "Injection - Turbocharging circuit",
+  "DF619": "Injection - EGR valve stuck open (P0402)",
+  "DF623": "Injection - Closing brake signal",
+  "DF631": "Injection - Brake switch information (P0703)",
+  "DF641": "Injection - Air intake flap circuit (P2100)",
+  "DF644": "Injection - Fuel flow regulator circuit (P0001)",
+  "DF645": "Injection - Damper valve position regulation",
+  "DF646": "Injection - Damper valve position sensor",
+  "DF647": "Injection - EGR valve position regulation",
+  "DF650": "Injection - Accelerator pedal position signal",
+  "DF651": "Injection - Turbine upstream pressure sensor circuit",
+  "DF652": "Injection - Turbine upstream temperature sensor circuit",
+  "DF653": "Injection - Injector calibration, cylinder 1 (P0263)",
+  "DF654": "Injection - Injector calibration, cylinder 2 (P0266)",
+  "DF655": "Injection - Injector calibration, cylinder 3 (P0269)",
+  "DF656": "Injection - Injector calibration, cylinder 4 (P0272)",
+  "DF717": "Injection - Particle filter upstream pressure",
+  "DF721": "Injection - Engine overheating (P0217)",
+  "DF771": "Injection - Fuel flow regulator adaptation (P0002)",
+  "DF778": "Injection - Exhaust temperature (turbine inlet) plausibility (P2080)",
+  "DF885": "Injection - Rail pressure too low (P0087)",
+  "DF887": "Injection - Brake / accelerator pedal position consistency (P0226)",
+  "DF890": "Injection - Movement during particle filter regeneration",
+  "DF891": "Injection - Group 1 injectors supply",
+  "DF892": "Injection - Group 2 injectors supply",
+  "DF895": "Injection - Pressure regulation on rail",
+  "DF896": "Injection - Pressure regulation on pump",
+  "DF897": "Injection - Pressure regulation circuit on pump",
+  "DF898": "Injection - Pressure regulation circuit on rail",
+  "DF899": "Injection - Regeneration temperature threshold limit exceeded",
+  "DF974": "Injection - Accelerator pedal sensor, track 1 (P0225)",
+  "DF975": "Injection - Accelerator pedal sensor, track 2 (P2120)",
+  "DF987": "Injection - Cruise control / speed limiter buttons (P0575)",
+  "DF991": "Injection - Particulate filter fuel injector control circuit (P1205)",
+  "DF992": "Injection - Additional heater 1 relay control (P1644)",
+  "DF993": "Injection - Additional heater 2 relay control (P1645)",
+  "DF994": "Injection - Additional heater 3 relay control (P1646)",
+  "DF997": "Injection - Control unit - heating elements connection"
+ },
+ "notes": [
+  "DPF soot mass, distance since last regeneration and true boost pressure are NOT available as standard SAE PIDs: on the K9K they live in Renault/Dacia enhanced modes (21/22) and are welcome as pull-request additions with a documented source, see docs/obd-profiles.md.",
+  "Enhanced DPF and engine PIDs are UDS mode-22 requests over physical addressing 7E0→7E8, taken from the MIT-licensed community K9K PID lists (MeganeClubUkraine/k9k_pids) and verified against a real 1.5 dCi capture (ptz0n/kangoo-obd). Regeneration-status DIDs (2434/246D/2166) are bitmasks and are not polled here.",
+  "DF (manufacturer) code descriptions are compiled from public Renault/Dacia fault-code databases (CarCoding) cross-checked with the DF/OBD-II pairings on gowtuning.com, eobdcode.com and renaultforums.co.uk; treat them as reference, not gospel. Renault numbers faults per ECU, so a DF code from the ABS/UCH can mean something else."
+ ]
 }

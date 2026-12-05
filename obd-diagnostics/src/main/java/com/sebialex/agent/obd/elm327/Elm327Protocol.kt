@@ -119,6 +119,76 @@ class Elm327Protocol(
         return all
     }
 
+    /**
+     * Freeze frame (mode 02): the ECU's own snapshot of the conditions at the moment the
+     * first stored fault fired. Standard OBD2, works on every compliant car. Individual
+     * values are null when that PID is unsupported or the frame is empty.
+     */
+    data class FreezeFrame(
+        /** The fault code that created the frame (mode 02 PID 02). */
+        val dtc: String?,
+        val rpm: Double?,
+        val speedKmh: Double?,
+        val loadPct: Double?,
+        val coolantC: Double?,
+        val intakeTempC: Double?,
+        val mapKpa: Double?,
+        val throttlePct: Double?,
+        val mafGs: Double?,
+        val shortTermTrimPct: Double?,
+        val longTermTrimPct: Double?,
+    ) {
+        /** One-line summary for prompts and reports. */
+        fun describe(): String {
+            val parts = ArrayList<String>()
+            dtc?.let { parts.add("fault $it") }
+            rpm?.let { parts.add("${it.toInt()} rpm") }
+            speedKmh?.let { parts.add("${it.toInt()} km/h") }
+            coolantC?.let { parts.add("coolant ${it.toInt()}\u00b0C") }
+            intakeTempC?.let { parts.add("IAT ${it.toInt()}\u00b0C") }
+            mapKpa?.let { parts.add("MAP ${it.toInt()} kPa") }
+            throttlePct?.let { parts.add("throttle ${it.toInt()}%") }
+            loadPct?.let { parts.add("load ${it.toInt()}%") }
+            mafGs?.let { parts.add("MAF %.1f g/s".format(it)) }
+            shortTermTrimPct?.let { parts.add("STFT %.0f%%".format(it)) }
+            longTermTrimPct?.let { parts.add("LTFT %.0f%%".format(it)) }
+            return if (parts.isEmpty()) "empty freeze frame" else parts.joinToString(", ")
+        }
+    }
+
+    suspend fun readFreezeFrame(): FreezeFrame? {
+        suspend fun pid(hex: String): Double? = queryPid("02$hex")?.let { body ->
+            when (hex) {
+                "04" -> body.take(2).toIntOrNull(16)?.let { it * 100.0 / 255.0 }
+                "05", "0F" -> body.take(2).toIntOrNull(16)?.let { it - 40.0 }
+                "0B" -> body.take(2).toIntOrNull(16)?.toDouble()
+                "0C" -> body.take(4).toIntOrNull(16)?.let { it / 4.0 }
+                "0D" -> body.take(2).toIntOrNull(16)?.toDouble()
+                "10" -> body.take(4).toIntOrNull(16)?.let { it / 100.0 }
+                "11" -> body.take(2).toIntOrNull(16)?.let { it * 100.0 / 255.0 }
+                "06", "07" -> body.take(2).toIntOrNull(16)?.let { (it - 128) * 100.0 / 128.0 }
+                else -> null
+            }
+        }
+        val dtcWord = queryPid("0202")
+        val dtc = dtcWord?.take(4)?.let { decodeDtc(it) }
+        val frame = FreezeFrame(
+            dtc = dtc,
+            rpm = pid("0C"),
+            speedKmh = pid("0D"),
+            loadPct = pid("04"),
+            coolantC = pid("05"),
+            intakeTempC = pid("0F"),
+            mapKpa = pid("0B"),
+            throttlePct = pid("11"),
+            mafGs = pid("10"),
+            shortTermTrimPct = pid("06"),
+            longTermTrimPct = pid("07"),
+        )
+        // A frame with neither a code nor a single value is just "NO DATA" noise.
+        return if (dtc == null && frame.rpm == null && frame.speedKmh == null) null else frame
+    }
+
     private suspend fun readDtcMode(mode: String, status: Dtc.Status): List<Dtc> {
         val raw = request(mode, DTC_TIMEOUT) ?: return emptyList()
         val hex = cleanResponse(raw, mode).joinToString("") { it.compactHex() }

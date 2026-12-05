@@ -129,6 +129,39 @@ class ToolExecutor(
                         )
                     ToolResult(call.callId, true, report)
                 }
+                is ToolCall.CarLiveData -> {
+                    val hub = com.sebialex.agent.obd.diag.CarDataHub
+                    val stale = hub.latest == null || (hub.lastSampleAgeMs() ?: 60_000L) > 20_000L
+                    if (stale) {
+                        ToolResult(
+                            call.callId, false,
+                            "No fresh car data (last sample is too old). Ask the user to open the Scanner tab with the ELM327 " +
+                                "adapter connected - live sampling only runs while the Scanner is open.",
+                        )
+                    } else {
+                        val seconds = call.seconds.coerceIn(5, 120)
+                        // The Scanner keeps feeding the hub while we wait; this is the watch window.
+                        kotlinx.coroutines.delay(seconds * 1000L)
+                        val trends = hub.trends(seconds + 5)
+                        ToolResult(
+                            call.callId, true,
+                            trends ?: "No sensor readings were captured in the ${seconds}s watch window.",
+                        )
+                    }
+                }
+                is ToolCall.CarTrips -> {
+                    val db = com.sebialex.agent.obd.storage.TripStore.db
+                        ?: return@withContext ToolResult(call.callId, false, "The trip journal is not available on this install.")
+                    val trips = db.recentTrips(20)
+                    if (trips.isEmpty()) {
+                        ToolResult(
+                            call.callId, true,
+                            "The trip journal is empty. Trips are recorded automatically whenever the Scanner is connected to a car.",
+                        )
+                    } else {
+                        ToolResult(call.callId, true, "${db.tripCount()} trips stored, newest first:\n\n" + trips.joinToString("\n\n") { it.describe() })
+                    }
+                }
                 is ToolCall.ViewImage -> viewImage(call)
                 is ToolCall.PreviewWebapp -> previewWebapp(call)
                 // Answered by the orchestrator through the chat (ChatTools); never run on the device.

@@ -74,6 +74,8 @@ class PermissionPolicy(
         }
         is ToolCall.DeviceInfo -> PermissionDecision.Allow
         is ToolCall.CarData -> PermissionDecision.Allow
+        is ToolCall.CarLiveData -> PermissionDecision.Allow
+        is ToolCall.CarTrips -> PermissionDecision.Allow
         // Only runs `command -v` lookups; changes nothing.
         is ToolCall.CheckTools -> PermissionDecision.Allow
         is ToolCall.CopyFile -> if (isOutside(call.from) || isOutside(call.to)) {
