@@ -85,6 +85,11 @@ class ProfileRepository(private val context: Context) {
             .map { it.removeSuffix(".json") }
     }.getOrDefault(emptyList())
 
+    private fun userIds(): List<String> = runCatching {
+        userDir().listFiles { f -> f.isFile && f.name.endsWith(".json") }.orEmpty()
+            .map { it.name.removeSuffix(".json") }
+    }.getOrDefault(emptyList())
+
     private fun userDir() = File(context.filesDir, USER_DIR)
 
     private fun userFile(id: String) = File(userDir(), "$id.json")
