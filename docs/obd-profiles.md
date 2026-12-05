@@ -110,3 +110,59 @@ Front O2 (lambda) sensor voltage: 0.72 V [NOT OSCILLATING - moved only 0.02 V ov
 Lambda (`oscillating: true`) sensors are judged over a rolling window of samples instead of a
 single value. All of this lands in the `DiagnosticSnapshot`, which is formatted into a compact
 pre-labeled prompt for the AI — so small on-device models never do time-series math themselves.
+
+## In-app custom profiles
+
+Settings > Car > **Custom profiles** opens a full editor: create, edit, delete, import (paste
+JSON) and export (copy JSON) profiles without a computer. User profiles are stored in
+`filesDir/user_profiles/` and win over a bundled asset with the same id, so a community JSON
+can be dropped in to fix a bundled profile. The live scanner lists user profiles the next
+time it is opened.
+
+## Bundled catalog and code tables
+
+The catalog (37 profiles) covers the Dacia/Renault engine families first, then VAG, BMW and
+the rest of the common European-market brands:
+
+- **Dacia/Renault (K9K diesel, K4M/K7J petrol)**: Sandero (dCi + TCe), Duster (dCi + petrol),
+  Logan (dCi + 1.4 MPI), Symbol 1.5 dCi, Modus 1.2 TCe, Clio, Captur, Megane; the Nissan
+  Qashqai 1.5 dCi shares the Renault-built K9K and therefore the same DF table. K9K profiles
+  include the enhanced mode-22 DPF/engine DIDs.
+- **VAG**: VW Golf 3 (AAM/ABS/ADZ), Golf 6/Passat (TDI + TSI), Audi A3, Škoda Octavia,
+  Seat Ibiza — with both the 5-digit VAG codes (as VCDS shows them) and their OBD-II
+  P-code equivalents. The Golf 3 profile carries an explicit warning: it mostly speaks
+  KWP1281, which an ELM327 cannot talk to.
+- **BMW**: 320d (N47) and 320i (N46/N43) with the DME hex-code table (mostly the petrol
+  N4x/N5x family; the diesel DDE 4xxx codes are not bundled yet).
+- **Others** (generic SAE P-codes, decoded by the built-in fallback): Mercedes A 140 (pre-EOBD
+  warning) and C 220 CDI, Opel Astra/Corsa, Ford Focus/Fiesta, Peugeot 308, Citroën Berlingo,
+  Toyota Corolla/Yaris/Auris/Prius (hybrid), Honda Civic i-CTDi, Kia cee'd, Chevrolet Cruze.
+
+### Data sources used
+
+- Renault/Dacia **DF table**: CarCoding's public DF database, cross-checked against the
+  DF↔OBD-II pairings on gowtuning.com, eobdcode.com and renaultforums.co.uk (they agree on
+  the CLIP numbering). DF numbers are per-ECU on Renault — the same number read from the ABS
+  or UCH can mean something else, and CLIP status codes (CO, CC.0, CC.1, 1.DEF) narrow the
+  real cause.
+- **K9K enhanced PIDs**: MIT-licensed MeganeClubUkraine/k9k_pids, verified against the
+  real-capture DIDs in ptz0n/kangoo-obd (soot mass, differential pressure, regeneration
+  counters, temperatures). Regeneration-status bitmasks (2434/246D/2166) are excluded: the
+  formula mini-language has no bitwise operators by design.
+- **VAG table**: Stedmans Garage's VW/Audi DTC guide (VAG 5-digit ↔ P-code ↔ description)
+  plus the Bentley DTC tables. Generic P0xxx entries follow the standard
+  `VAG number = 16384 + P number` relation.
+- **BMW table**: the public mechanicalee BMW hex-code reference (DME, N45/N46/N52/N53/N54/N55
+  family) plus the F-generation codes (102002, 120308) documented on 1addicts.
+
+Every table is a starting point, not gospel — corrections and additions are welcome as pull
+requests, ideally citing the source for each new entry.
+
+## Agent ↔ car bridge
+
+The scanner stores its latest `DiagnosticSnapshot` in a process-wide hub, and the chat agent
+has a **`car_data`** tool that reads it: vehicle, operating state, live readings, the
+pre-computed anomalies, fault codes with descriptions and the "already replaced" parts list.
+That means the AI can be asked about the car in any conversation, not only through the
+Diagnose & Fix button. The report also states how old the scan is, and the tool fails with a
+hint when no scan has been made yet.

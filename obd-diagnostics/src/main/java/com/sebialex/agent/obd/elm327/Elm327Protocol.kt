@@ -97,7 +97,9 @@ class Elm327Protocol(
     suspend fun queryPid(modeAndPid: String, timeoutMs: Long = DEFAULT_TIMEOUT): String? {
         val raw = request(modeAndPid, timeoutMs) ?: return null
         val lines = cleanResponse(raw, modeAndPid)
-        val expectEcho = (modeAndPid.toIntOrNull(16)?.plus(0x40)?.let { "%02X".format(it) } ?: return null) +
+        // The ELM echoes the service byte + 0x40 (01 -> 41, 22 -> 62) followed by the pid/did,
+        // so only the first (service) byte is transformed, whatever the request length.
+        val expectEcho = (modeAndPid.take(2).toIntOrNull(16)?.plus(0x40)?.let { "%02X".format(it) } ?: return null) +
             modeAndPid.drop(2).uppercase()
         val hex = lines.firstNotNullOfOrNull { line ->
             val h = line.compactHex()

@@ -1,0 +1,202 @@
+{
+  "id": "mercedes_a140_m166",
+  "make": "Mercedes-Benz",
+  "model": "A 140",
+  "engineCode": "M166 E14",
+  "engineName": "1.4 MPI petrol (M166 E14, W168)",
+  "fuel": "PETROL",
+  "yearFrom": 1997,
+  "yearTo": 2001,
+  "protocol": {
+    "sp": "0",
+    "requestHeader": "7DF",
+    "responseFilter": "",
+    "flowControlHeader": "",
+    "flowControlData": "300000",
+    "physicalAddressing": false
+  },
+  "pids": [
+    {
+      "id": "rpm",
+      "label": "Engine RPM",
+      "unit": "rpm",
+      "request": "010C",
+      "bytes": 2,
+      "formula": "(A*256+B)/4"
+    },
+    {
+      "id": "coolant",
+      "label": "Coolant temperature",
+      "unit": "°C",
+      "request": "0105",
+      "bytes": 1,
+      "formula": "A-40",
+      "plausibilityMin": -40,
+      "plausibilityMax": 150
+    },
+    {
+      "id": "iat",
+      "label": "Intake air temperature",
+      "unit": "°C",
+      "request": "010F",
+      "bytes": 1,
+      "formula": "A-40",
+      "plausibilityMin": -40,
+      "plausibilityMax": 120
+    },
+    {
+      "id": "maf",
+      "label": "Air flow (MAF)",
+      "unit": "g/s",
+      "request": "0110",
+      "bytes": 2,
+      "formula": "(A*256+B)/100",
+      "plausibilityMin": 0,
+      "plausibilityMax": 655
+    },
+    {
+      "id": "stft",
+      "label": "Short term fuel trim",
+      "unit": "%",
+      "request": "0106",
+      "bytes": 1,
+      "formula": "(A-128)*0.78125"
+    },
+    {
+      "id": "ltft",
+      "label": "Long term fuel trim",
+      "unit": "%",
+      "request": "0107",
+      "bytes": 1,
+      "formula": "(A-128)*0.78125"
+    },
+    {
+      "id": "throttle",
+      "label": "Throttle (accelerator) position",
+      "unit": "%",
+      "request": "0111",
+      "bytes": 1,
+      "formula": "A*0.392157",
+      "plausibilityMin": 0,
+      "plausibilityMax": 100
+    },
+    {
+      "id": "o2_front",
+      "label": "O2 sensor front (bank 1 sensor 1)",
+      "unit": "V",
+      "request": "0114",
+      "bytes": 1,
+      "formula": "A*0.005",
+      "plausibilityMin": 0,
+      "plausibilityMax": 1.275
+    },
+    {
+      "id": "o2_rear",
+      "label": "O2 sensor rear (bank 1 sensor 2)",
+      "unit": "V",
+      "request": "0115",
+      "bytes": 1,
+      "formula": "A*0.005",
+      "plausibilityMin": 0,
+      "plausibilityMax": 1.275
+    },
+    {
+      "id": "timing_advance",
+      "label": "Ignition timing advance",
+      "unit": "°",
+      "request": "010E",
+      "bytes": 1,
+      "formula": "A/2-64",
+      "plausibilityMin": -64,
+      "plausibilityMax": 63
+    },
+    {
+      "id": "engine_load",
+      "label": "Calculated engine load",
+      "unit": "%",
+      "request": "0104",
+      "bytes": 1,
+      "formula": "A*0.392157",
+      "plausibilityMin": 0,
+      "plausibilityMax": 100
+    }
+  ],
+  "healthyRanges": {
+    "COLD_START": {
+      "rpm": {
+        "min": 900,
+        "max": 1700
+      },
+      "coolant": {
+        "max": 40
+      },
+      "stft": {
+        "min": -15,
+        "max": 15
+      }
+    },
+    "WARM_IDLE": {
+      "rpm": {
+        "min": 650,
+        "max": 900
+      },
+      "coolant": {
+        "min": 80,
+        "max": 105
+      },
+      "maf": {
+        "min": 1.5,
+        "max": 5
+      },
+      "stft": {
+        "min": -6,
+        "max": 6
+      },
+      "ltft": {
+        "min": -8,
+        "max": 8
+      },
+      "o2_front": {
+        "min": 0.1,
+        "max": 0.85,
+        "oscillating": true,
+        "oscillationSpread": 0.3
+      },
+      "o2_rear": {
+        "min": 0.55,
+        "max": 0.75
+      },
+      "timing_advance": {
+        "min": 5,
+        "max": 15
+      }
+    },
+    "HIGH_IDLE_2500": {
+      "rpm": {
+        "min": 2300,
+        "max": 2700
+      },
+      "stft": {
+        "min": -8,
+        "max": 8
+      },
+      "o2_front": {
+        "min": 0.1,
+        "max": 0.9,
+        "oscillating": true,
+        "oscillationSpread": 0.25
+      }
+    },
+    "OVERRUN": {
+      "stft": {
+        "min": -20,
+        "max": 20
+      }
+    }
+  },
+  "dfCodes": {},
+  "notes": [
+    "WARNING: a 1999 petrol A-class predates EOBD (mandatory for EU petrol only from 2001), so the ECU may not respond to any OBD2 protocol an ELM327 speaks. Set the protocol to 0 (auto) and try; if nothing answers, the car needs an HMS/DieselTek-style adapter or dealer tool instead.",
+    "Generic SAE P-codes (P0xxx/P1xxx) are decoded with the built-in generic descriptions; this brand's dealer-level codes are not bundled - add them to dfCodes via a pull request with a documented source."
+  ]
+}
