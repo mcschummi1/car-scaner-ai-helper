@@ -44,12 +44,13 @@ internal fun ProfileEditorPage(profiles: ProfileRepository) {
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     androidx.activity.compose.BackHandler(enabled = editing != null) { editing = null }
 
-    if (editing == null) {
+    val openId = editing
+    if (openId == null) {
         ProfileList(profiles, onNew = { editing = "new" }, onEdit = { editing = it })
     } else {
         ProfileForm(
             profiles,
-            existing = if (editing == "new") null else profiles.load(editing),
+            existing = if (openId == "new") null else profiles.load(openId),
             onDone = { editing = null },
         )
     }
@@ -91,7 +92,7 @@ private fun ProfileList(profiles: ProfileRepository, onNew: () -> Unit, onEdit: 
                     placeholder = "{ \"id\": \"...\", \"make\": ... }",
                     minLines = 5,
                 )
-                if (importError != null) Note(importError)
+                importError?.let { Note(it) }
                 NavRow("Import", icon = R.drawable.ic_check, onClick = {
                     val imported = profiles.importJson(importText)
                     if (imported == null) {
@@ -185,12 +186,12 @@ private fun ProfileForm(profiles: ProfileRepository, existing: ObdProfile?, onDo
                 Field("Profile JSON (advanced fields)", advancedJson, { advancedJson = it }, "", minLines = 10)
             }
             NavRow("Copy full JSON", icon = R.drawable.ic_copy, onClick = {
-                buildFullJson(make, model, engineCode, engineName, yearFrom, yearTo, fuelIndex, sp, requestHeader, physical, pids, advancedJson, null, existing)
-                    .getOrNull()?.let { clipboard.setText(AnnotatedString(it)) }
+                buildFullJson(make, model, engineCode, engineName, yearFrom, yearTo, fuelIndex, sp, requestHeader, physical, pids, advancedJson, profiles, existing)
+                    .getOrNull()?.let { profile -> clipboard.setText(AnnotatedString(profiles.toJson(profile))) }
             })
         }
 
-        if (error != null) Note(error)
+        error?.let { Note(it) }
         if (saved) Note("Saved to this device (Settings > Car scanner now lists it).")
 
         SettingsGroup("Save") {

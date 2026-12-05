@@ -35,6 +35,15 @@ class ProfileRepository(private val context: Context) {
     /** True when [id] is a profile created or imported on this device (not a bundled asset). */
     fun isUser(id: String): Boolean = userFile(id).isFile
 
+    /** Ids of the profiles created or imported on this device. */
+    fun userIds(): List<String> = runCatching {
+        userDir().listFiles { f -> f.isFile && f.name.endsWith(".json") }.orEmpty()
+            .map { it.name.removeSuffix(".json") }
+    }.getOrDefault(emptyList())
+
+    /** The profile as pretty JSON (same format as [exportJson], without file lookup). */
+    fun toJson(profile: ObdProfile): String = json.encodeToString(ObdProfile.serializer(), profile)
+
     /** Writes or updates a user profile (`filesDir/user_profiles/<id>.json`). */
     fun save(profile: ObdProfile): Boolean = runCatching {
         userDir().mkdirs()
@@ -83,11 +92,6 @@ class ProfileRepository(private val context: Context) {
         context.assets.list(PROFILE_DIR).orEmpty()
             .filter { it.endsWith(".json") }
             .map { it.removeSuffix(".json") }
-    }.getOrDefault(emptyList())
-
-    private fun userIds(): List<String> = runCatching {
-        userDir().listFiles { f -> f.isFile && f.name.endsWith(".json") }.orEmpty()
-            .map { it.name.removeSuffix(".json") }
     }.getOrDefault(emptyList())
 
     private fun userDir() = File(context.filesDir, USER_DIR)
