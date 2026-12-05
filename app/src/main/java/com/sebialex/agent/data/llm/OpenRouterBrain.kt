@@ -480,6 +480,7 @@ class OpenRouterBrain(
             is ToolCall.DownloadFile -> "download_file"
             is ToolCall.HttpRequest -> "http_request"
             is ToolCall.DeviceInfo -> "device_info"
+            is ToolCall.CarData -> "car_data"
             is ToolCall.CheckTools -> "check_tools"
             is ToolCall.AttachFiles -> "attach_files"
             is ToolCall.CopyFile -> "copy_file"
@@ -543,6 +544,7 @@ class OpenRouterBrain(
                 c.body?.let { put("body", it) }
             }.toString()
             is ToolCall.DeviceInfo -> "{}"
+            is ToolCall.CarData -> "{}"
             is ToolCall.CopyFile -> buildJsonObject { put("from", c.from); put("to", c.to) }.toString()
             is ToolCall.FileInfo -> buildJsonObject { put("path", c.path) }.toString()
             is ToolCall.ZipFiles -> buildJsonObject { putJsonArray("paths") { c.paths.forEach { add(it) } }; put("output", c.output) }.toString()
@@ -667,6 +669,7 @@ class OpenRouterBrain(
                     ToolCall.HttpRequest(id, (arg("method") ?: "GET").trim().uppercase(), url, headers, body)
                 }
                 "device_info" -> ToolCall.DeviceInfo(id)
+                "car_data" -> ToolCall.CarData(id)
                 "copy_file" -> {
                     val from = arg("from")?.takeIf { it.isNotBlank() } ?: return missing("from")
                     val to = arg("to")?.takeIf { it.isNotBlank() } ?: return missing("to")
@@ -977,11 +980,12 @@ class OpenRouterBrain(
         /** One-line list of the agent's tools, shown in Settings > About. */
         const val TOOL_NAMES = "web_search, web_fetch, shell, python, read_file, write_file, edit_file, document, list_files, " +
             "search_files, move_file, copy_file, delete_file, file_info, zip_files, unzip_file, download_file, http_request, " +
-            "device_info, check_tools, attach_files, generate_image, generate_video, view_image, ask_user, todo, preview_webapp, spawn_subagent, user_memory"
+            "device_info, car_data, check_tools, attach_files, generate_image, generate_video, view_image, ask_user, todo, preview_webapp, spawn_subagent, user_memory"
 
         const val TOOL_SUMMARY = "web_search, web_fetch, shell (Termux: bash, apt, pkg, pip), python, read_file, write_file, edit_file, document, " +
             "list_files, search_files, move_file, copy_file, delete_file, file_info, zip_files, unzip_file, download_file, " +
-            "http_request, device_info, check_tools, attach_files, generate_image, generate_video, view_image, ask_user, todo, preview_webapp, " +
+            "http_request, device_info, car_data (latest OBD2 scan: readings, anomalies, fault codes), check_tools, attach_files, " +
+            "generate_image, generate_video, view_image, ask_user, todo, preview_webapp, " +
             "spawn_subagent (parallel subagents) when subagent models are set, conversation_memory when memory of past chats is on, " +
             "and user_memory when learning about the user is on."
 
@@ -1301,6 +1305,11 @@ class OpenRouterBrain(
                     Param("body", "string", "Request body, e.g. JSON text", required = false),
                 ),
                 typedFn("device_info", "Current date, time, time zone, locale and Android version of this phone."),
+                typedFn(
+                    "car_data", "Read the latest car-scanner diagnostic snapshot: vehicle, engine, operating state, live sensor " +
+                        "readings, pre-computed anomalies, fault codes with descriptions, and parts the user already replaced. " +
+                        "Empty result when no scan has been run yet (ask the user to open the Scanner and connect first).",
+                ),
                 ATTACH_TOOL,
                 typedFn(
                     "copy_file", "Copy a workspace file or folder.",

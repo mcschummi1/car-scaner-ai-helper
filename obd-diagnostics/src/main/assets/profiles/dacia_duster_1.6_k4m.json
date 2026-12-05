@@ -127,36 +127,225 @@
   ],
   "healthyRanges": {
     "COLD_START": {
-      "rpm": { "min": 900, "max": 1600 },
-      "coolant": { "max": 40 },
-      "stft": { "min": -15, "max": 15 }
+      "rpm": {
+        "min": 900,
+        "max": 1600
+      },
+      "coolant": {
+        "max": 40
+      },
+      "stft": {
+        "min": -15,
+        "max": 15
+      }
     },
     "WARM_IDLE": {
-      "rpm": { "min": 700, "max": 850 },
-      "coolant": { "min": 80, "max": 105 },
-      "map": { "min": 30, "max": 36 },
-      "stft": { "min": -5, "max": 5 },
-      "ltft": { "min": -8, "max": 8 },
-      "throttle": { "min": 8, "max": 11 },
-      "o2_front": { "oscillating": true, "min": 0.10, "max": 0.85, "oscillationSpread": 0.3 },
-      "o2_rear": { "min": 0.55, "max": 0.75 },
-      "timing_advance": { "min": 5, "max": 15 }
+      "rpm": {
+        "min": 700,
+        "max": 850
+      },
+      "coolant": {
+        "min": 80,
+        "max": 105
+      },
+      "map": {
+        "min": 30,
+        "max": 36
+      },
+      "stft": {
+        "min": -5,
+        "max": 5
+      },
+      "ltft": {
+        "min": -8,
+        "max": 8
+      },
+      "throttle": {
+        "min": 8,
+        "max": 11
+      },
+      "o2_front": {
+        "oscillating": true,
+        "min": 0.1,
+        "max": 0.85,
+        "oscillationSpread": 0.3
+      },
+      "o2_rear": {
+        "min": 0.55,
+        "max": 0.75
+      },
+      "timing_advance": {
+        "min": 5,
+        "max": 15
+      }
     },
     "HIGH_IDLE_2500": {
-      "rpm": { "min": 2300, "max": 2700 },
-      "map": { "min": 30, "max": 45 },
-      "stft": { "min": -8, "max": 8 },
-      "o2_front": { "oscillating": true, "min": 0.10, "max": 0.90, "oscillationSpread": 0.25 }
+      "rpm": {
+        "min": 2300,
+        "max": 2700
+      },
+      "map": {
+        "min": 30,
+        "max": 45
+      },
+      "stft": {
+        "min": -8,
+        "max": 8
+      },
+      "o2_front": {
+        "oscillating": true,
+        "min": 0.1,
+        "max": 0.9,
+        "oscillationSpread": 0.25
+      }
     },
     "OVERRUN": {
-      "stft": { "min": -20, "max": 20 },
-      "map": { "max": 50 }
+      "stft": {
+        "min": -20,
+        "max": 20
+      },
+      "map": {
+        "max": 50
+      }
     }
   },
-  "dfCodes": {},
+  "dfCodes": {
+    "DF001": "Injection - Coolant temperature sensor circuit",
+    "DF002": "Injection - Air temperature sensor circuit",
+    "DF004": "Injection - Boost pressure sensor circuit (P012A)",
+    "DF007": "Injection - Rail pressure sensor circuit (P0190)",
+    "DF011": "Injection - Sensor feed voltage no. 1",
+    "DF012": "Injection - Sensor supply voltage no. 2 (P0651)",
+    "DF013": "Injection - Sensor supply voltage no. 3 (P0697)",
+    "DF015": "Injection - Main relay control circuit (P0657)",
+    "DF025": "Injection - Glow plug control unit diagnostic line (P0380)",
+    "DF026": "Injection - Injector control circuit, cylinder 1 (P0201)",
+    "DF027": "Injection - Injector control circuit, cylinder 2 (P0202)",
+    "DF028": "Injection - Injector control circuit, cylinder 3 (P0203)",
+    "DF029": "Injection - Injector control circuit, cylinder 4 (P0204)",
+    "DF032": "Injection - Additional heater 1 relay control circuit (P1641)",
+    "DF033": "Injection - Additional heater 2 relay control circuit (P1642)",
+    "DF034": "Injection - Additional heater 3 relay control circuit (P1643)",
+    "DF038": "Injection - ECU internal fault (P0606)",
+    "DF046": "Injection - Battery voltage",
+    "DF047": "Injection - Computer supply voltage",
+    "DF048": "Transmission - Vehicle speed signal",
+    "DF050": "Injection - Brake switch circuit (P0571)",
+    "DF051": "Injection - Cruise control/speed limiter function",
+    "DF052": "Injection - Injector control circuit",
+    "DF053": "Injection - Rail pressure regulation function (P0089)",
+    "DF054": "Injection - Turbo boost control solenoid circuit (P0045)",
+    "DF056": "Injection - Air flow (MAF) sensor circuit (P0100)",
+    "DF059": "Injection - Misfires on cylinder 1",
+    "DF060": "Injection - Misfires on cylinder 2",
+    "DF061": "Injection - Misfires on cylinder 3",
+    "DF062": "Injection - Misfires on cylinder 4",
+    "DF078": "Injection - Motorised throttle control circuit",
+    "DF079": "Injection - Motorised throttle valve automatic control",
+    "DF084": "Injection - Actuator relay control circuit",
+    "DF088": "Injection - Pinking (knock) sensor circuit",
+    "DF089": "Injection - Inlet manifold pressure sensor circuit",
+    "DF090": "Injection - Vehicle speed sensor circuit (P0500)",
+    "DF091": "Injection - Vehicle speed signal",
+    "DF092": "Injection - Upstream oxygen sensor circuit",
+    "DF093": "Injection - Downstream oxygen sensor circuit",
+    "DF095": "Injection - Throttle potentiometer circuit gang 1",
+    "DF096": "Injection - Throttle potentiometer circuit gang 2",
+    "DF098": "Injection - Fuel temperature sensor circuit",
+    "DF101": "Multiplexed link with the ESP/ABS - trajectory control (C121)",
+    "DF1069": "Injection - Injector flow compensation group adaptation",
+    "DF107": "Injection - Computer memory",
+    "DF109": "Injection - Low fuel level misfiring",
+    "DF110": "Injection - Catalytic converter",
+    "DF119": "Injection - Camshaft sensor signal",
+    "DF120": "Injection - Engine speed sensor signal",
+    "DF151": "Injection - Main relay circuit",
+    "DF154": "Injection - Flywheel signal sensor circuit",
+    "DF165": "Injection - Accelerator pedal position sensor circuit",
+    "DF195": "Injection - Camshaft / crankshaft sensor correlation (P0016)",
+    "DF196": "Injection - Pedal sensor circuit gang 1",
+    "DF198": "Injection - Pedal sensor circuit gang 2",
+    "DF200": "Injection - Atmospheric pressure sensor",
+    "DF209": "Injection - Odometer information",
+    "DF221": "Injection - Clutch contact signal",
+    "DF228": "Injection - Brake signal",
+    "DF249": "Injection - Injector control",
+    "DF265": "Injection - Injector no. 1",
+    "DF266": "Injection - Injector no. 2",
+    "DF267": "Injection - Injector no. 3",
+    "DF268": "Injection - Injector no. 4",
+    "DF272": "Injection - Fuel consumption information",
+    "DF293": "Injection - Fan assembly",
+    "DF297": "Injection - Air conditioning request",
+    "DF304": "Injection - Particulate filter (DPF) regeneration",
+    "DF308": "Injection - Pre/post-heating command",
+    "DF309": "Injection - Air intake flap circuit (P2100)",
+    "DF310": "Injection - Air intake flap position control (P0638)",
+    "DF311": "Injection - Air intake flap position sensor (P0120)",
+    "DF315": "Injection - Exhaust pressure sensor (turbine inlet) circuit (P0470)",
+    "DF319": "Injection - Camshaft sensor circuit (P0340)",
+    "DF323": "Injection - Intake air damper / throttle body (P2119)",
+    "DF333": "Injection - Injection/automatic transmission connection",
+    "DF342": "Injection - Engine warning light (MIL) control circuit (P0650)",
+    "DF361": "Injection - Ignition coil control - cylinders 1-4",
+    "DF362": "Injection - Ignition coil control - cylinders 2-3",
+    "DF374": "Injection - ECU internal fault (P060B)",
+    "DF394": "Injection - Catalytic converter efficiency fault (P0420)",
+    "DF398": "Injection - Fuel circuit operating fault",
+    "DF409": "Injection - Fuel level sensor circuit (P0461)",
+    "DF410": "Injection - Instrument panel connection",
+    "DF436": "Injection - Detection of engine misfiring",
+    "DF455": "Injection - Low fuel level signal",
+    "DF457": "Injection - Flywheel target",
+    "DF502": "Injection - Cruise control or speed limiter button",
+    "DF532": "Injection - Alternator charge signal",
+    "DF549": "Injection - Canister bleed circuit",
+    "DF559": "Injection - Cooling fan low-speed relay control (P0480)",
+    "DF567": "Injection - ECU internal fault (P160C)",
+    "DF569": "Injection - Boost circuit (turbo system performance) (P2263)",
+    "DF601": "Injection - Upstream O2 sensor heating power circuit",
+    "DF602": "Injection - Downstream O2 sensor heating power circuit",
+    "DF619": "Injection - EGR valve stuck open (P0402)",
+    "DF623": "Injection - Closing brake signal",
+    "DF631": "Injection - Brake switch information (P0703)",
+    "DF641": "Injection - Air intake flap circuit (P2100)",
+    "DF644": "Injection - Fuel flow regulator circuit (P0001)",
+    "DF645": "Injection - Intake air flap position control (P0638)",
+    "DF646": "Injection - Intake air flap position sensor (P0120)",
+    "DF647": "Injection - EGR valve position control (P0488)",
+    "DF650": "Injection - Accelerator pedal position signal",
+    "DF651": "Injection - Exhaust pressure sensor (turbine inlet) circuit (P0470)",
+    "DF652": "Injection - Exhaust temperature sensor (turbine inlet) circuit (P0544)",
+    "DF653": "Injection - Injector calibration, cylinder 1 (P0263)",
+    "DF654": "Injection - Injector calibration, cylinder 2 (P0266)",
+    "DF655": "Injection - Injector calibration, cylinder 3 (P0269)",
+    "DF656": "Injection - Injector calibration, cylinder 4 (P0272)",
+    "DF717": "Injection - Depollution / emissions control",
+    "DF721": "Injection - Engine overheating (P0217)",
+    "DF771": "Injection - Fuel flow regulator adaptation (P0002)",
+    "DF778": "Injection - Exhaust temperature (turbine inlet) plausibility (P2080)",
+    "DF885": "Injection - Rail pressure too low (P0087)",
+    "DF887": "Injection - Brake / accelerator pedal position consistency (P0226)",
+    "DF890": "Injection - Injector supply",
+    "DF891": "Injection - Group 1 injectors supply",
+    "DF892": "Injection - Group 2 injectors supply",
+    "DF895": "Injection - Pressure regulation on rail",
+    "DF896": "Injection - Pressure regulation on pump",
+    "DF897": "Injection - Pump pressure regulator circuit (P0090)",
+    "DF898": "Injection - Pressure regulation circuit on rail",
+    "DF899": "Injection - Regeneration temperature threshold limit exceeded",
+    "DF974": "Injection - Accelerator pedal sensor, track 1 (P0225)",
+    "DF975": "Injection - Accelerator pedal sensor, track 2 (P2120)",
+    "DF987": "Injection - Cruise control / speed limiter buttons (P0575)",
+    "DF991": "Injection - Particulate filter fuel injector control circuit (P1205)",
+    "DF992": "Injection - Additional heater 1 relay control (P1644)",
+    "DF993": "Injection - Additional heater 2 relay control (P1645)",
+    "DF994": "Injection - Additional heater 3 relay control (P1646)",
+    "DF997": "Injection - Heater control unit link (P1650)"
+  },
   "notes": [
     "Healthy ranges are community reference values for the K4M at warm idle; verify against a known-good car.",
     "Renault/Dacia ECUs answer physical-address requests (7E0 -> 7E8) far more reliably than functional broadcast.",
-    "DF (manufacturer) code descriptions are intentionally empty in this seed profile: add them via pull request with a source, see docs/obd-profiles.md."
+    "DF (manufacturer) code descriptions are compiled from public Renault/Dacia fault-code databases (CarCoding) cross-checked with the DF/OBD-II pairings on gowtuning.com, eobdcode.com and renaultforums.co.uk; treat them as reference, not gospel. Renault numbers faults per ECU, so a DF code from the ABS/UCH can mean something else."
   ]
 }

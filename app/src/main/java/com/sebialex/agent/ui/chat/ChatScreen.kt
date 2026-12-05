@@ -179,6 +179,12 @@ fun ChatScreen(
         }
     }
 
+    // True while any finger is on this screen. The scroll follow-effects below consult it:
+    // between drag events (finger down, briefly still) isScrollInProgress alone reads false,
+    // and a follow scroll fired in that gap yanks the list out of the user's drag mid-gesture,
+    // which feels like scrolling randomly "stopping".
+    var touching by remember { mutableStateOf(false) }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -190,16 +196,18 @@ fun ChatScreen(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    val openAtDown = actionsFor ?: return@awaitEachGesture
+                    val openAtDown = actionsFor
+                    touching = true
                     while (true) {
                         val change = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) {
                             val tap = (change.position - down.position).getDistance() < viewConfiguration.touchSlop
                             // The bubble's own tap toggles it first; anything that left it unchanged was elsewhere.
-                            if (tap && actionsFor == openAtDown) actionsFor = null
+                            if (tap && actionsFor == openAtDown && openAtDown != null) actionsFor = null
                             break
                         }
                     }
+                    touching = false
                 }
             },
     ) {
@@ -320,7 +328,7 @@ fun ChatScreen(
             }
         }
         androidx.compose.runtime.LaunchedEffect(turns, state.queued) {
-            if (pinned && !listState.isScrollInProgress) listState.scrollToItem(0)
+            if (pinned && !listState.isScrollInProgress && !touching) listState.scrollToItem(0)
         }
         // And when the user scrolled away to read, the growing newest item must not move their
         // reading position either: each frame, an older (never-changing) visible item is the
@@ -332,10 +340,10 @@ fun ChatScreen(
             var refOffset = 0
             androidx.compose.runtime.snapshotFlow { listState.layoutInfo }.collect { info ->
                 val oldest = info.visibleItemsInfo.maxByOrNull { it.index }
-                val ref = if (listState.canScrollBackward && oldest != null && !listState.isScrollInProgress) {
+                val ref = if (listState.canScrollBackward && oldest != null && !listState.isScrollInProgress && !touching) {
                     oldest.index to oldest.offset
                 } else null
-                if (ref != null && !listState.isScrollInProgress) {
+                if (ref != null && !listState.isScrollInProgress && !touching) {
                     if (ref.first == refIndex) {
                         val shift = refOffset - ref.second // >0: content was pushed up
                         if (kotlin.math.abs(shift) > 1) listState.dispatchRawDelta(shift.toFloat())

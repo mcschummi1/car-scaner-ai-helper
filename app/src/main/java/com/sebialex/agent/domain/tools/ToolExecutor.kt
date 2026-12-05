@@ -121,6 +121,14 @@ class ToolExecutor(
                 is ToolCall.DownloadFile -> NetTools.download(workspace, call)
                 is ToolCall.HttpRequest -> NetTools.request(call)
                 is ToolCall.DeviceInfo -> ToolResult(call.callId, true, NetTools.deviceInfo())
+                is ToolCall.CarData -> {
+                    val report = com.sebialex.agent.obd.diag.CarDataHub.report()
+                        ?: return@withContext ToolResult(
+                            call.callId, false,
+                            "No car scan yet. Ask the user to open the Scanner tab, connect the ELM327 adapter and read live data or fault codes first.",
+                        )
+                    ToolResult(call.callId, true, report)
+                }
                 is ToolCall.ViewImage -> viewImage(call)
                 is ToolCall.PreviewWebapp -> previewWebapp(call)
                 // Answered by the orchestrator through the chat (ChatTools); never run on the device.
