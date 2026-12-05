@@ -13,7 +13,9 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        minSdk = 31
+        // Must stay <= the app's minSdk (28, Android 9 - Galaxy J3 2017), or the manifest
+        // merger rejects the app build. Every API-31+ call here is guarded at runtime.
+        minSdk = 28
         consumerProguardFiles("consumer-rules.pro")
     }
 
