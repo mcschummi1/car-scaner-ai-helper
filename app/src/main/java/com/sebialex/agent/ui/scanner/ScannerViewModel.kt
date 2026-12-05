@@ -1,17 +1,25 @@
 package com.sebialex.agent.ui.scanner
 
+import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.content.Context
+import android.content.pm.PackageManager
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.BatteryManager
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sebialex.agent.AgentApplication
 import com.sebialex.agent.data.secure.SecureSettings
+import com.sebialex.agent.obd.analysis.Bands
 import com.sebialex.agent.obd.analysis.DiagnosticAnalyzer
 import com.sebialex.agent.obd.analysis.OperatingState
 import com.sebialex.agent.obd.analysis.Reading
 import com.sebialex.agent.obd.diag.DiagnosticSnapshot
+import com.sebialex.agent.obd.diag.TripRecorder
 import com.sebialex.agent.obd.elm327.BleElm327Transport
 import com.sebialex.agent.obd.elm327.BluetoothScanner
 import com.sebialex.agent.obd.elm327.Elm327Device
@@ -46,8 +54,20 @@ data class ScannerUiState(
     val readings: Map<String, String> = emptyMap(),
     val anomalies: List<String> = emptyList(),
     val dtcs: List<Elm327Protocol.Dtc> = emptyList(),
+    /** Frozen frame stored alongside the current fault codes (mode 02), null when none. */
+    val freezeFrame: Elm327Protocol.FreezeFrame? = null,
     val batteryVoltage: Double? = null,
     val lastError: String? = null,
+    /** pid id -> Band.name (GREEN/YELLOW/RED) for value coloring in the dashboard. */
+    val bands: Map<String, String> = emptyMap(),
+    /** Trip Journal: true while a trip is being recorded (adapter connected). */
+    val tripRecording: Boolean = false,
+    /** One-line live trip banner, e.g. "recording - 12.4 km, 0.8 L". */
+    val tripLive: String? = null,
+    /** The trip that just ended (shown once until the next connection). */
+    val lastTrip: TripRecorder.TripSummary? = null,
+    val gpsSpeedKmh: Double? = null,
+    val charging: Boolean = false,
 )
 
 /**
@@ -64,6 +84,13 @@ class ScannerViewModel(
 
     private val profiles get() = (context.applicationContext as AgentApplication).container.obdProfiles
 
+    /** Device flavor tuning (poll rate, history size, local-AI availability). */
+    private val tune by lazy {
+        com.sebialex.agent.data.device.DeviceTuner.current(context.applicationContext).also {
+            com.sebialex.agent.obd.diag.CarDataHub.maxSamples = it.historySamples
+        }
+    }
+
     private val _state = MutableStateFlow(ScannerUiState())
     val state: StateFlow<ScannerUiState> = _state.asStateFlow()
 
@@ -74,6 +101,85 @@ class ScannerViewModel(
     private var pollJob: Job? = null
     private var bleJob: Job? = null
     private var lastSnapshot: DiagnosticSnapshot? = null
+
+    // ---- Trip Journal
+    private val tripDb get() = (context.applicationContext as AgentApplication).container.tripDb
+    private val tripRecorder = TripRecorder()
+    private var tripActive = false
+    private var lastTripSampleMs = 0L
+
+    // ---- GPS speed (second speed source; wheelspin detector needs the delta)
+    @Volatile
+    private var gpsSpeedKmh: Double? = null
+    private var gpsListener: LocationListener? = null
+
+    private fun hasLocationPermission(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun startGps() {
+        if (!settings.obdGpsEnabled()) return
+        if (!hasLocationPermission() || gpsListener != null) return
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
+        val listener = LocationListener { loc ->
+            if (loc.hasSpeed()) gpsSpeedKmh = loc.speed * 3.6
+        }
+        try {
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, listener, context.mainLooper)
+            gpsListener = listener
+        } catch (_: SecurityException) {
+        } catch (_: IllegalArgumentException) {
+        }
+    }
+
+    private fun stopGps() {
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        gpsListener?.let { listener -> runCatching { lm?.removeUpdates(listener) } }
+        gpsListener = null
+        gpsSpeedKmh = null
+    }
+
+    private fun isCharging(): Boolean = runCatching {
+        (context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager)?.isCharging ?: false
+    }.getOrDefault(false)
+
+    /** Starts (or restarts) the trip recording for this connection. */
+    private fun startTrip(profile: ObdProfile) {
+        tripRecorder.reset()
+        tripRecorder.start("${profile.make} ${profile.model}", profile.id)
+        tripActive = true
+        lastTripSampleMs = 0
+        startGps()
+        _state.value = _state.value.copy(tripRecording = true, tripLive = null, lastTrip = null)
+    }
+
+    /** Ends and stores the current trip (no-op when nothing was recorded). */
+    private fun endTrip() {
+        if (!tripActive) return
+        tripActive = false
+        stopGps()
+        com.sebialex.agent.data.obd.FaultWatcher.clear()
+        val profile = _state.value.profile ?: activeProfile() ?: return
+        val summary = tripRecorder.end(tripConfig(profile)) ?: return
+        runCatching { tripDb.insertTrip(summary) }
+        _state.value = _state.value.copy(tripRecording = false, tripLive = null, lastTrip = summary)
+    }
+
+    /** Fuel constants follow the fuel type; displacement parsed from the engine name for the MAP fallback. */
+    private fun tripConfig(profile: ObdProfile): TripRecorder.Config = TripRecorder.Config(
+        afr = if (profile.fuel == ObdProfile.Fuel.DIESEL) 14.5 else 14.7,
+        fuelDensityGL = if (profile.fuel == ObdProfile.Fuel.DIESEL) 840.0 else 745.0,
+        displacementL = displacementOf(profile),
+    )
+
+    private fun displacementOf(profile: ObdProfile): Double? =
+    // "1.4 8V MPI", "0.9 TCe", "2.0 TDI" -> 1.4 / 0.9 / 2.0 litres
+        Regex("[0-9]\\.[0-9]").find(profile.engineName)?.value?.toDoubleOrNull()
+
+    /** Trips for the journal list (newest first). */
+    fun recentTrips(): List<TripRecorder.TripSummary> = runCatching { tripDb.recentTrips(30) }.getOrDefault(emptyList())
+
+    fun deleteTrip(id: Long) = runCatching { tripDb.deleteTrip(id) }
 
     /** Latest readings as values, kept for state detection between UI updates. */
     private val latest = HashMap<String, Reading>()
@@ -88,6 +194,10 @@ class ScannerViewModel(
     fun selectProfile(id: String) {
         settings.setObdProfileId(id)
         _state.value = _state.value.copy(profile = activeProfile())
+        // Remember the binding so this adapter selects this car automatically next time.
+        _state.value.connectedDevice?.let { dev ->
+            runCatching { obdDb.setGarageBinding(dev.address, id) }
+        }
     }
 
     fun stopBleScan() {
@@ -166,10 +276,14 @@ class ScannerViewModel(
 
     /** Connects and runs the profile's ELM327 init sequence. */
     fun connect(device: Elm327Device) {
-        val profile = activeProfile() ?: run {
+        // Garage: this adapter was bound to a car before - select that profile automatically.
+        val boundId = runCatching { obdDb.garageProfileFor(device.address) }.getOrNull()
+        val profile = (boundId?.let { bound -> availableProfiles.firstOrNull { it.id == bound } }
+            ?: activeProfile()) ?: run {
             _state.value = _state.value.copy(lastError = "No vehicle profile available")
             return
         }
+        if (boundId != null && boundId != settings.obdProfileId()) settings.setObdProfileId(boundId)
         viewModelScope.launch {
             _state.value = _state.value.copy(busy = true, status = "Connecting to ${device.name}…", lastError = null)
             val adapter = BluetoothScanner.adapter(context)
@@ -206,6 +320,9 @@ class ScannerViewModel(
                     status = "Connected to ${device.name}",
                     profile = profile,
                 )
+                // Bind this adapter to this car (unless it already is) and start the trip journal.
+                if (boundId != profile.id) runCatching { obdDb.setGarageBinding(device.address, profile.id) }
+                startTrip(profile)
                 startPolling()
             } catch (e: Exception) {
                 runCatching { t.disconnect() }
@@ -222,6 +339,7 @@ class ScannerViewModel(
 
     fun disconnect() {
         stopPolling()
+        endTrip()
         transport?.disconnect()
         transport = null
         protocol = null
@@ -230,6 +348,7 @@ class ScannerViewModel(
             polling = false,
             connectedDevice = null,
             status = "Not connected",
+            freezeFrame = null,
         )
     }
 
@@ -240,7 +359,7 @@ class ScannerViewModel(
         pollJob = viewModelScope.launch {
             while (true) {
                 pollOnce(profile)
-                delay(POLL_INTERVAL_MS)
+                delay(tune.pollIntervalMs)
             }
         }
     }
@@ -271,11 +390,75 @@ class ScannerViewModel(
                 OperatingState.detect(rpm, coolant, throttle, speed)
             } else null
             val anomalies = if (opState != null) analyzer.analyze(opState, readings, profile) else emptyList()
+
+            // Per-value band for the dashboard colors (GREEN/YELLOW/RED against healthy ranges).
+            val bands = if (opState != null) {
+                val ranges = profile.healthyRanges[opState.name].orEmpty()
+                val out = LinkedHashMap<String, String>()
+                for (r in readings) {
+                    val range = ranges[r.pidId] ?: continue
+                    out[r.pidId] = Bands.classify(r.value, range).name
+                }
+                out
+            } else emptyMap()
+
+            // Live-data hub for the agent's car_data / car_live_data tools (throttled to 1 Hz inside).
+            com.sebialex.agent.obd.diag.CarDataHub.addSample(
+                readings.associate { it.label to it.value },
+                profile.pids.associate { it.label to it.unit },
+                opState?.label,
+            )
+
+            // Trip Journal sampling at ~1 Hz; aggregates only, so RAM stays flat on long drives.
+            var tripLive: String? = _state.value.tripLive
+            var gps = _state.value.gpsSpeedKmh
+            var charging = _state.value.charging
+            if (tripActive) {
+                val now = System.currentTimeMillis()
+                if (now - lastTripSampleMs >= 1000) {
+                    lastTripSampleMs = now
+                    charging = isCharging()
+                    gps = gpsSpeedKmh
+                    tripRecorder.onSample(
+                        TripRecorder.Sample(
+                            timeMs = now,
+                            readings = readings.associate { it.label to it.value },
+                            state = opState?.label,
+                            gpsSpeedKmh = gpsSpeedKmh,
+                            ambientTempC = latest["ambient"]?.value,
+                            charging = charging,
+                        ),
+                        tripConfig(profile),
+                    )
+                    tripLive = tripRecorder.liveLine()
+                }
+            }
+
             _state.value = _state.value.copy(
                 readings = readings.associate { it.pidId to fmt(it.value) + " " + it.unit },
                 operatingState = opState?.label,
                 anomalies = anomalies.map { it.bullet() },
+                bands = bands,
+                tripLive = tripLive,
+                gpsSpeedKmh = gps,
+                charging = charging,
             )
+
+            // Fault watcher: notify once per new critical finding / stored fault code.
+            if (settings.obdFaultWatcher()) {
+                val texts = readings.associate { it.pidId to fmt(it.value) + " " + it.unit }
+                val fresh = com.sebialex.agent.data.obd.FaultWatcher.onFindings(
+                    com.sebialex.agent.data.obd.FaultWatcher.criticals(texts, bands),
+                    _state.value.dtcs.map { it.code },
+                )
+                if (fresh.isNotEmpty()) {
+                    com.sebialex.agent.data.obd.FaultWatcher.notify(
+                        context,
+                        "${profile.make} ${profile.model}",
+                        fresh,
+                    )
+                }
+            }
         }
     }
 
@@ -299,7 +482,14 @@ class ScannerViewModel(
         viewModelScope.launch {
             _state.value = _state.value.copy(busy = true, status = "Reading fault codes…")
             val codes = runCatching { p.readDtcs() }.getOrDefault(emptyList())
-            _state.value = _state.value.copy(busy = false, dtcs = codes, status = "${codes.size} fault code(s)")
+            // A fault with its frozen frame (what the engine was doing when it triggered).
+            val frame = if (codes.isNotEmpty()) runCatching { p.readFreezeFrame() }.getOrNull() else null
+            _state.value = _state.value.copy(
+                busy = false,
+                dtcs = codes,
+                freezeFrame = frame,
+                status = "${codes.size} fault code(s)" + if (frame != null) " - freeze frame captured" else "",
+            )
         }
     }
 
@@ -359,9 +549,35 @@ class ScannerViewModel(
         return snapshot
     }
 
-    fun promptFor(snapshot: DiagnosticSnapshot?): String? = snapshot?.toPrompt()
+    /**
+     * Prompt for the chat AI, scaled to the selected model: tiny local models (135M-350M) get a
+     * short, strict prompt, 0.6-1.2B models a medium one, everything else the full snapshot.
+     */
+    fun promptFor(snapshot: DiagnosticSnapshot?): String? {
+        snapshot ?: return null
+        val tier = when (settings.model()) {
+            "local/smollm2-135m-instruct", "local/lfm2.5-230m", "local/lfm2.5-350m", "local/smollm2-360m-instruct" ->
+                DiagnosticSnapshot.PromptTier.TINY
+            "local/qwen3-0.6b", "local/qwen3.5-0.8b", "local/lfm2.5-1.2b-instruct", "local/gemma-4-e2b-it" ->
+                DiagnosticSnapshot.PromptTier.SMALL
+            else -> DiagnosticSnapshot.PromptTier.FULL
+        }
+        return snapshot.toPrompt(tier)
+    }
 
     fun lastDiagnosis(): DiagnosticSnapshot? = lastSnapshot
+
+    /** Mechanic report over everything known so far (runs on IO; share via ACTION_SEND). */
+    suspend fun buildReport(): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val profile = _state.value.profile ?: activeProfile()
+        com.sebialex.agent.obd.diag.ReportBuilder.build(
+            snapshot = lastSnapshot,
+            dtcs = _state.value.dtcs,
+            freezeFrame = _state.value.freezeFrame,
+            trips = recentTrips(),
+            replacedParts = profile?.let { runCatching { obdDb.replacedParts(it.id) }.getOrDefault(emptyList()) } ?: emptyList(),
+        )
+    }
 
     private fun cacheKeyFor(profile: ObdProfile, dtcs: List<Elm327Protocol.Dtc>): String =
         profile.engineCode.replace(" ", "").uppercase() + "+" +
@@ -369,6 +585,7 @@ class ScannerViewModel(
 
     override fun onCleared() {
         stopPolling()
+        endTrip()
         stopBleScan()
         transport?.disconnect()
         super.onCleared()

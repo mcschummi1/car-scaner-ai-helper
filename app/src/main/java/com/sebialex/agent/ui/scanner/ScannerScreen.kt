@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -124,17 +125,39 @@ fun ScannerScreen(
             state.operatingState?.let {
                 Label("State: $it")
             }
+            if (state.tripRecording) {
+                SectionCard {
+                    Text("Recording trip", style = MaterialTheme.typography.labelLarge, color = Palette.TextPrimary)
+                    state.tripLive?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = Palette.TextSecondary)
+                    }
+                    Text(
+                        buildString {
+                            state.gpsSpeedKmh?.let { append("GPS ${it.toInt()} km/h") }
+                            append(if (state.charging) " · charging (full power)" else " · on battery (eco mode)")
+                        }.trimStart(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Palette.TextTertiary,
+                    )
+                }
+            }
             if (state.readings.isNotEmpty()) {
                 SectionCard {
+                    Text("Live data", style = MaterialTheme.typography.labelLarge, color = Palette.TextPrimary)
                     state.readings.forEach { (id, text) ->
-                        val anomaly = state.anomalies.any { it.startsWith(text.substringBefore(" =")) }
                         Text(
                             text,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (anomaly) Palette.Warning else Palette.TextPrimary,
+                            color = bandColor(state.bands[id]),
                             modifier = Modifier.padding(vertical = 2.dp),
                         )
                     }
+                    Text(
+                        "green = healthy, amber = questionable, red = critical (engine may still run fine)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Palette.TextTertiary,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
             }
             if (state.anomalies.isNotEmpty()) {
@@ -156,6 +179,37 @@ fun ScannerScreen(
                             modifier = Modifier.padding(top = 2.dp),
                         )
                     }
+                    state.dtcs.mapNotNull { com.sebialex.agent.obd.diag.FixGuides.guideFor(it.code) }.forEach { guide ->
+                        Text(
+                            "How to fix: ${guide.title}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Palette.TextPrimary,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        Text(guide.meaning, style = MaterialTheme.typography.bodySmall, color = Palette.TextSecondary)
+                        guide.steps.forEachIndexed { i, step ->
+                            Text(
+                                "${i + 1}. $step",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Palette.TextSecondary,
+                            )
+                        }
+                        Text(
+                            "Verify: " + guide.verify.joinToString("; "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Palette.TextTertiary,
+                        )
+                    }
+                }
+            }
+            state.freezeFrame?.let { frame ->
+                SectionCard {
+                    Text("Freeze frame", style = MaterialTheme.typography.labelLarge, color = Palette.TextPrimary)
+                    Text(
+                        frame.describe(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Palette.TextSecondary,
+                    )
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -176,9 +230,57 @@ fun ScannerScreen(
                     if (prompt != null) onDiagnose(prompt)
                 }
             }
+            Pill("Share mechanic report", enabled = !state.busy) {
+                scope.launch {
+                    val report = runCatching { vm.buildReport() }.getOrNull() ?: return@launch
+                    shareText(context, report)
+                }
+            }
         }
+
+        TripJournal(vm, state.lastTrip)
         Spacer(Modifier.height(24.dp))
     }
+}
+
+@Composable
+private fun TripJournal(vm: ScannerViewModel, refreshKey: Any?) {
+    val trips = remember(refreshKey) { vm.recentTrips() }
+    if (trips.isEmpty()) return
+    SectionCard {
+        Text("Trip journal", style = MaterialTheme.typography.labelLarge, color = Palette.TextPrimary)
+        Text(
+            "recorded automatically while the scanner is connected",
+            style = MaterialTheme.typography.labelSmall,
+            color = Palette.TextTertiary,
+        )
+        trips.forEach { trip ->
+            Text(
+                trip.describe(),
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.TextSecondary,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+    }
+}
+
+/** Plain share sheet: the mechanic report as text (WhatsApp, email, print-to-PDF…). */
+private fun shareText(context: android.content.Context, text: String) {
+    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(android.content.Intent.EXTRA_TEXT, text)
+    }
+    runCatching {
+        context.startActivity(android.content.Intent.createChooser(intent, "Share car report"))
+    }
+}
+
+private fun bandColor(band: String?): Color = when (band) {
+    "YELLOW" -> Palette.Warning
+    "RED" -> Palette.Danger
+    "GREEN" -> Color(0xFFA9DDB2)
+    else -> Palette.TextPrimary
 }
 
 @Composable

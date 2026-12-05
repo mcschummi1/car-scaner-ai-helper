@@ -142,6 +142,16 @@ sealed interface ToolCall {
     data class CarData(override val callId: String) : ToolCall
 
     /**
+     * Watches the car's live sensor stream for [seconds] (clamped to 5-120) while the Scanner is
+     * open, then returns per-sensor trends: min/max/avg, direction, operating states seen.
+     * The Scanner keeps sampling in the background during the wait.
+     */
+    data class CarLiveData(override val callId: String, val seconds: Int = 30) : ToolCall
+
+    /** Reads the trip journal: automatically recorded per-trip statistics (distance, fuel, road mix, smoothness, notes). */
+    data class CarTrips(override val callId: String) : ToolCall
+
+    /**
      * Attaches workspace files to the answer as artifacts. Each [files] entry is a path and an
      * optional human-readable name; with a name the file is renamed in place first.
      */

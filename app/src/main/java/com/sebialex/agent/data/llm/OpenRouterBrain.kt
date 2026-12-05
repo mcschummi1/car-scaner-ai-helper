@@ -481,6 +481,8 @@ class OpenRouterBrain(
             is ToolCall.HttpRequest -> "http_request"
             is ToolCall.DeviceInfo -> "device_info"
             is ToolCall.CarData -> "car_data"
+            is ToolCall.CarLiveData -> "car_live_data"
+            is ToolCall.CarTrips -> "car_trips"
             is ToolCall.CheckTools -> "check_tools"
             is ToolCall.AttachFiles -> "attach_files"
             is ToolCall.CopyFile -> "copy_file"
@@ -545,6 +547,8 @@ class OpenRouterBrain(
             }.toString()
             is ToolCall.DeviceInfo -> "{}"
             is ToolCall.CarData -> "{}"
+            is ToolCall.CarLiveData -> buildJsonObject { put("seconds", c.seconds) }.toString()
+            is ToolCall.CarTrips -> "{}"
             is ToolCall.CopyFile -> buildJsonObject { put("from", c.from); put("to", c.to) }.toString()
             is ToolCall.FileInfo -> buildJsonObject { put("path", c.path) }.toString()
             is ToolCall.ZipFiles -> buildJsonObject { putJsonArray("paths") { c.paths.forEach { add(it) } }; put("output", c.output) }.toString()
@@ -670,6 +674,10 @@ class OpenRouterBrain(
                 }
                 "device_info" -> ToolCall.DeviceInfo(id)
                 "car_data" -> ToolCall.CarData(id)
+                "car_live_data" -> ToolCall.CarLiveData(
+                    id, arg("seconds")?.trim()?.toDoubleOrNull()?.toInt()?.coerceIn(5, 120) ?: 30,
+                )
+                "car_trips" -> ToolCall.CarTrips(id)
                 "copy_file" -> {
                     val from = arg("from")?.takeIf { it.isNotBlank() } ?: return missing("from")
                     val to = arg("to")?.takeIf { it.isNotBlank() } ?: return missing("to")
@@ -980,11 +988,13 @@ class OpenRouterBrain(
         /** One-line list of the agent's tools, shown in Settings > About. */
         const val TOOL_NAMES = "web_search, web_fetch, shell, python, read_file, write_file, edit_file, document, list_files, " +
             "search_files, move_file, copy_file, delete_file, file_info, zip_files, unzip_file, download_file, http_request, " +
-            "device_info, car_data, check_tools, attach_files, generate_image, generate_video, view_image, ask_user, todo, preview_webapp, spawn_subagent, user_memory"
+            "device_info, car_data, car_live_data, car_trips, check_tools, attach_files, generate_image, generate_video, view_image, ask_user, todo, preview_webapp, spawn_subagent, user_memory"
 
         const val TOOL_SUMMARY = "web_search, web_fetch, shell (Termux: bash, apt, pkg, pip), python, read_file, write_file, edit_file, document, " +
             "list_files, search_files, move_file, copy_file, delete_file, file_info, zip_files, unzip_file, download_file, " +
-            "http_request, device_info, car_data (latest OBD2 scan: readings, anomalies, fault codes), check_tools, attach_files, " +
+            "http_request, device_info, car_data (latest OBD2 scan: readings, anomalies, fault codes), " +
+                "car_live_data (watch live sensors for 5-120 s and report trends), car_trips (recorded trips with fuel/road mix/smoothness), " +
+                "check_tools, attach_files, " +
             "generate_image, generate_video, view_image, ask_user, todo, preview_webapp, " +
             "spawn_subagent (parallel subagents) when subagent models are set, conversation_memory when memory of past chats is on, " +
             "and user_memory when learning about the user is on."
@@ -1309,6 +1319,18 @@ class OpenRouterBrain(
                     "car_data", "Read the latest car-scanner diagnostic snapshot: vehicle, engine, operating state, live sensor " +
                         "readings, pre-computed anomalies, fault codes with descriptions, and parts the user already replaced. " +
                         "Empty result when no scan has been run yet (ask the user to open the Scanner and connect first).",
+                ),
+                typedFn(
+                    "car_live_data", "Watch the car's live sensor stream for a while (default 30 s, 5-120) and get per-sensor " +
+                        "trends: min/max/average, rising/falling/fluctuating direction, and the operating states seen. Use it to " +
+                        "observe how a value behaves over time instead of a single glance. Fails when no fresh scan is running " +
+                        "(ask the user to open the Scanner with the adapter connected first).",
+                    Param("seconds", "integer", "How long to watch, in seconds (5-120)", required = false),
+                ),
+                typedFn(
+                    "car_trips", "Read the trip journal: automatically recorded trips with distance, fuel used and L/100km, " +
+                        "idle/urban/mixed/highway share, engine smoothness score, wheelspin, limiter events and engine-health notes. " +
+                        "Empty result when no trip has been recorded yet.",
                 ),
                 ATTACH_TOOL,
                 typedFn(
