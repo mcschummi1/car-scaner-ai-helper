@@ -62,4 +62,69 @@ class CarDataHubTest {
         assertTrue(CarDataHub.report()!!.contains("Second car"))
         assertEquals(false, CarDataHub.report()!!.contains("First car"))
     }
+
+    @Test
+    fun `trends returns null before two samples in the window`() {
+        assertNull(CarDataHub.trends(30))
+        var t = 1_000_000L
+        CarDataHub.clock = { t }
+        CarDataHub.addSample(mapOf("Engine RPM" to 800.0), mapOf("Engine RPM" to "rpm"), "Warm idle")
+        assertNull(CarDataHub.trends(30))
+        t += 1000
+        CarDataHub.addSample(mapOf("Engine RPM" to 820.0), mapOf("Engine RPM" to "rpm"), "Warm idle")
+        val trends = CarDataHub.trends(30)
+        assertNotNull(trends)
+        assertTrue(trends!!.contains("Engine RPM: 800 -> 820 rpm"))
+        assertTrue(trends.contains("rising"))
+        assertTrue(trends.contains("Warm idle"))
+    }
+
+    @Test
+    fun `addSample throttles to one per second and evicts old samples`() {
+        var t = 2_000_000L
+        CarDataHub.clock = { t }
+        // 10 samples at 100 ms -> only the first is stored
+        repeat(10) {
+            CarDataHub.addSample(mapOf("Engine RPM" to 800.0 + it), mapOf("Engine RPM" to "rpm"), null)
+            t += 100
+        }
+        assertEquals(1, CarDataHub.sampleCount())
+        // 30 more samples at 1 s -> stored, and the hub keeps them (far below maxSamples)
+        repeat(30) {
+            t += 1000
+            CarDataHub.addSample(mapOf("Engine RPM" to 900.0), mapOf("Engine RPM" to "rpm"), null)
+        }
+        assertEquals(31, CarDataHub.sampleCount())
+        // Shrink the cap at runtime (device flavor tuning) and store more -> eviction kicks in.
+        CarDataHub.maxSamples = 10
+        repeat(5) {
+            t += 1000
+            CarDataHub.addSample(mapOf("Engine RPM" to 950.0), mapOf("Engine RPM" to "rpm"), null)
+        }
+        assertEquals(10, CarDataHub.sampleCount())
+    }
+
+    @Test
+    fun `lastSampleAgeMs reports the freshness of the newest sample`() {
+        var t = 3_000_000L
+        CarDataHub.clock = { t }
+        assertNull(CarDataHub.lastSampleAgeMs())
+        CarDataHub.addSample(mapOf("Engine RPM" to 800.0), mapOf("Engine RPM" to "rpm"), null)
+        assertEquals(0L, CarDataHub.lastSampleAgeMs())
+        t += 5000
+        assertEquals(5000L, CarDataHub.lastSampleAgeMs())
+    }
+
+    @Test
+    fun `clear empties everything`() {
+        var t = 4_000_000L
+        CarDataHub.clock = { t }
+        CarDataHub.update(snapshot("With history"))
+        CarDataHub.addSample(mapOf("Engine RPM" to 800.0), mapOf("Engine RPM" to "rpm"), null)
+        CarDataHub.clear()
+        assertNull(CarDataHub.report())
+        assertNull(CarDataHub.trends(30))
+        assertNull(CarDataHub.lastSampleAgeMs())
+        assertEquals(0, CarDataHub.sampleCount())
+    }
 }

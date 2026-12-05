@@ -1,154 +1,174 @@
 {
-  "id": "peugeot_308_1.6_hdi",
-  "make": "Peugeot",
-  "model": "308",
-  "engineCode": "DV6C",
-  "engineName": "1.6 HDi diesel (DV6C/9HP)",
-  "fuel": "DIESEL",
-  "yearFrom": 2007,
-  "yearTo": 2014,
-  "protocol": {
-    "sp": "6",
-    "requestHeader": "7DF",
-    "responseFilter": "7E8",
-    "flowControlHeader": "7E0",
-    "flowControlData": "300000",
-    "physicalAddressing": false
+ "id": "peugeot_308_1.6_hdi",
+ "make": "Peugeot",
+ "model": "308",
+ "engineCode": "DV6C",
+ "engineName": "1.6 HDi diesel (DV6C/9HP)",
+ "fuel": "DIESEL",
+ "yearFrom": 2007,
+ "yearTo": 2014,
+ "protocol": {
+  "sp": "6",
+  "requestHeader": "7DF",
+  "responseFilter": "7E8",
+  "flowControlHeader": "7E0",
+  "flowControlData": "300000",
+  "physicalAddressing": false
+ },
+ "pids": [
+  {
+   "id": "rpm",
+   "label": "Engine RPM",
+   "unit": "rpm",
+   "request": "010C",
+   "bytes": 2,
+   "formula": "(A*256+B)/4"
   },
-  "pids": [
-    {
-      "id": "rpm",
-      "label": "Engine RPM",
-      "unit": "rpm",
-      "request": "010C",
-      "bytes": 2,
-      "formula": "(A*256+B)/4"
-    },
-    {
-      "id": "coolant",
-      "label": "Coolant temperature",
-      "unit": "°C",
-      "request": "0105",
-      "bytes": 1,
-      "formula": "A-40",
-      "plausibilityMin": -40,
-      "plausibilityMax": 150
-    },
-    {
-      "id": "iat",
-      "label": "Intake air temperature",
-      "unit": "°C",
-      "request": "010F",
-      "bytes": 1,
-      "formula": "A-40",
-      "plausibilityMin": -40,
-      "plausibilityMax": 120
-    },
-    {
-      "id": "maf",
-      "label": "Air flow (MAF)",
-      "unit": "g/s",
-      "request": "0110",
-      "bytes": 2,
-      "formula": "(A*256+B)/100",
-      "plausibilityMin": 0,
-      "plausibilityMax": 655
-    },
-    {
-      "id": "fuel_rail_pressure",
-      "label": "Fuel rail pressure (direct)",
-      "unit": "kPa",
-      "request": "0123",
-      "bytes": 2,
-      "formula": "(A*256+B)*10",
-      "plausibilityMin": 0,
-      "plausibilityMax": 180000
-    },
-    {
-      "id": "oil_temp",
-      "label": "Engine oil temperature",
-      "unit": "°C",
-      "request": "015C",
-      "bytes": 2,
-      "formula": "(A*256+B)*0.1-40",
-      "plausibilityMin": -40,
-      "plausibilityMax": 210
-    },
-    {
-      "id": "egr_error",
-      "label": "EGR error",
-      "unit": "%",
-      "request": "012C",
-      "bytes": 1,
-      "formula": "(A-128)*0.78125"
-    },
-    {
-      "id": "throttle",
-      "label": "Accelerator pedal position",
-      "unit": "%",
-      "request": "0111",
-      "bytes": 1,
-      "formula": "A*0.392157",
-      "plausibilityMin": 0,
-      "plausibilityMax": 100
-    },
-    {
-      "id": "engine_load",
-      "label": "Calculated engine load",
-      "unit": "%",
-      "request": "0104",
-      "bytes": 1,
-      "formula": "A*0.392157",
-      "plausibilityMin": 0,
-      "plausibilityMax": 100
-    }
-  ],
-  "healthyRanges": {
-    "COLD_START": {
-      "rpm": {
-        "min": 900,
-        "max": 1600
-      },
-      "coolant": {
-        "max": 40
-      }
-    },
-    "WARM_IDLE": {
-      "rpm": {
-        "min": 750,
-        "max": 950
-      },
-      "coolant": {
-        "min": 80,
-        "max": 105
-      },
-      "fuel_rail_pressure": {
-        "min": 20000,
-        "max": 40000
-      },
-      "oil_temp": {
-        "min": 60,
-        "max": 110
-      }
-    },
-    "HIGH_IDLE_2500": {
-      "rpm": {
-        "min": 2300,
-        "max": 2700
-      },
-      "fuel_rail_pressure": {
-        "min": 30000,
-        "max": 60000
-      },
-      "oil_temp": {
-        "min": 70,
-        "max": 130
-      }
-    },
-    "OVERRUN": {}
+  {
+   "id": "coolant",
+   "label": "Coolant temperature",
+   "unit": "°C",
+   "request": "0105",
+   "bytes": 1,
+   "formula": "A-40",
+   "plausibilityMin": -40,
+   "plausibilityMax": 150
   },
-  "dfCodes": {},
-  "notes": [
-    "Generic SAE P-codes (P0xxx/P1xxx) are decoded with the built-in generic descriptions; this brand's dealer-level codes are not bundled - add them to dfCodes via a pull request with a documented source."
-  ]
+  {
+   "id": "iat",
+   "label": "Intake air temperature",
+   "unit": "°C",
+   "request": "010F",
+   "bytes": 1,
+   "formula": "A-40",
+   "plausibilityMin": -40,
+   "plausibilityMax": 120
+  },
+  {
+   "id": "maf",
+   "label": "Air flow (MAF)",
+   "unit": "g/s",
+   "request": "0110",
+   "bytes": 2,
+   "formula": "(A*256+B)/100",
+   "plausibilityMin": 0,
+   "plausibilityMax": 655
+  },
+  {
+   "id": "fuel_rail_pressure",
+   "label": "Fuel rail pressure (direct)",
+   "unit": "kPa",
+   "request": "0123",
+   "bytes": 2,
+   "formula": "(A*256+B)*10",
+   "plausibilityMin": 0,
+   "plausibilityMax": 180000
+  },
+  {
+   "id": "oil_temp",
+   "label": "Engine oil temperature",
+   "unit": "°C",
+   "request": "015C",
+   "bytes": 2,
+   "formula": "(A*256+B)*0.1-40",
+   "plausibilityMin": -40,
+   "plausibilityMax": 210
+  },
+  {
+   "id": "egr_error",
+   "label": "EGR error",
+   "unit": "%",
+   "request": "012C",
+   "bytes": 1,
+   "formula": "(A-128)*0.78125"
+  },
+  {
+   "id": "throttle",
+   "label": "Accelerator pedal position",
+   "unit": "%",
+   "request": "0111",
+   "bytes": 1,
+   "formula": "A*0.392157",
+   "plausibilityMin": 0,
+   "plausibilityMax": 100
+  },
+  {
+   "id": "engine_load",
+   "label": "Calculated engine load",
+   "unit": "%",
+   "request": "0104",
+   "bytes": 1,
+   "formula": "A*0.392157",
+   "plausibilityMin": 0,
+   "plausibilityMax": 100
+  },
+  {
+   "id": "speed",
+   "label": "Vehicle speed",
+   "unit": "km/h",
+   "request": "011D",
+   "bytes": 1,
+   "formula": "A",
+   "plausibilityMin": 0,
+   "plausibilityMax": 255
+  },
+  {
+   "id": "ambient",
+   "label": "Ambient air temperature",
+   "unit": "°C",
+   "request": "0146",
+   "bytes": 1,
+   "formula": "A-40",
+   "plausibilityMin": -50,
+   "plausibilityMax": 60
+  }
+ ],
+ "healthyRanges": {
+  "COLD_START": {
+   "rpm": {
+    "min": 900,
+    "max": 1600
+   },
+   "coolant": {
+    "max": 40
+   }
+  },
+  "WARM_IDLE": {
+   "rpm": {
+    "min": 750,
+    "max": 950
+   },
+   "coolant": {
+    "min": 80,
+    "max": 105
+   },
+   "fuel_rail_pressure": {
+    "min": 20000,
+    "max": 40000
+   },
+   "oil_temp": {
+    "min": 60,
+    "max": 110
+   }
+  },
+  "HIGH_IDLE_2500": {
+   "rpm": {
+    "min": 2300,
+    "max": 2700
+   },
+   "fuel_rail_pressure": {
+    "min": 30000,
+    "max": 60000
+   },
+   "oil_temp": {
+    "min": 70,
+    "max": 130
+   }
+  },
+  "OVERRUN": {}
+ },
+ "dfCodes": {},
+ "notes": [
+  "Generic SAE P-codes (P0xxx/P1xxx) are decoded with the built-in generic descriptions; this brand's dealer-level codes are not bundled - add them to dfCodes via a pull request with a documented source."
+ ]
 }

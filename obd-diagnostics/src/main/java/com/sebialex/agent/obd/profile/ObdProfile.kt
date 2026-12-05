@@ -83,6 +83,9 @@ data class ObdProfile(
     data class HealthyRange(
         val min: Double? = null,
         val max: Double? = null,
+        /** QUESTIONABLE-zone bounds; when absent the analyzer derives them (15% past healthy). */
+        val warnMin: Double? = null,
+        val warnMax: Double? = null,
         val oscillating: Boolean = false,
         /** Minimum spread (max-min) an oscillating sensor must reach in the sampling window. */
         val oscillationSpread: Double = 0.3,
