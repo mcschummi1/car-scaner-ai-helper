@@ -71,16 +71,16 @@ jobs:
           # Always higher than the previous run, so Android accepts the build as an update.
           VERSION_CODE: ${{ github.run_number }}
           VERSION_NAME: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('0.2.{0}', github.run_number) }}
-        run: ./gradlew --no-daemon assembleUniversalRelease assembleS24Release assembleS22Release assembleJ3Release assembleA71Release
+        run: ./gradlew --no-daemon assembleUniversalRelease
 
-      - name: Rename APKs (one per device flavor)
+      - name: Rename APK
+        # One APK for every device: the universal flavor's DeviceTuner reads the real specs at
+        # runtime (RAM, ABI, Android version) and applies the s24/s22/j3/a71 tuning presets
+        # itself, so separate per-device APKs would only duplicate the same bytes.
         run: |
           mkdir -p dist
           SUFFIX=${{ steps.keystore.outputs.signed == 'true' && 'signed' || 'debugkey' }}
-          for flavor in universal s24 s22 j3 a71; do
-            src=app/build/outputs/apk/$flavor/release/app-$flavor-release.apk
-            cp "$src" "dist/carscaner-$flavor-${{ env.RELEASE_TAG }}-$SUFFIX.apk"
-          done
+          cp app/build/outputs/apk/universal/release/app-universal-release.apk "dist/carscaner-${{ env.RELEASE_TAG }}-$SUFFIX.apk"
           ls -la dist
 
       - name: Check signing certificate

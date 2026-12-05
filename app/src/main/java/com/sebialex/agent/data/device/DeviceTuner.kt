@@ -6,14 +6,51 @@ import android.os.Build
 import com.sebialex.agent.BuildConfig
 
 /**
- * Turns the build-time device flavor (s24 / s22 / universal / j3 / a71) into runtime tuning,
- * refined with the real device specs: ABI support, RAM, battery state.
+ * Turns the device tuning preset into runtime values, refined with the real device specs:
+ * ABI support, RAM, battery state.
  *
- * Flavor priority (most to least optimized): s24 = s22 > universal > j3 > a71.
+ * One APK ships for every device: the preset is either detected automatically from the real
+ * specs (AUTO) or picked by the user in Settings > Car scanner > Performance preset.
+ * Preset priority (most to least optimized): s24 = s22 > universal > j3 > a71.
  * The J3 preset stays conservative because of its 2 GB RAM and Exynos 7570; when the ROM
  * actually exposes an arm64 ABI (J3s are 32-bit by default), the local model unlocks.
  */
 object DeviceTuner {
+
+    /**
+     * Tuning presets. AUTO keeps the automatic spec-based detection (formerly the build-time
+     * device flavors); the others are the manual equivalents of the old per-device APKs.
+     */
+    enum class Preset(
+        val label: String,
+        val pollIntervalMs: Long,
+        val historySamples: Int,
+        val ecoMode: Boolean,
+        val localModelDefault: Boolean,
+    ) {
+        AUTO("Auto (detect)", 0, 0, false, false),
+        S24("Galaxy S24", 250, 1200, false, true),
+        S22("Galaxy S22", 250, 1200, false, true),
+        UNIVERSAL("Universal", 300, 900, false, true),
+        J3("Galaxy J3 2017", 500, 400, true, false),
+        A71("Galaxy A71", 400, 700, true, false),
+    }
+
+    private const val PREFS = "device_tuner"
+    private const val KEY_PRESET = "preset"
+
+    /** The preset the user picked (AUTO until they change it in Settings). */
+    fun preset(context: Context): Preset =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_PRESET, null)
+            ?.let { runCatching { Preset.valueOf(it) }.getOrNull() }
+            ?: Preset.AUTO
+
+    /** Stores the preset picked in Settings; applies next time the scanner opens. */
+    fun setPreset(context: Context, preset: Preset) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_PRESET, preset.name).apply()
+    }
 
     data class Tune(
         val pollIntervalMs: Long,
@@ -36,26 +73,38 @@ object DeviceTuner {
             mem.totalMem / (1024L * 1024L)
         }.getOrDefault(2048L)
 
+        val chosen = preset(context)
+        // AUTO = automatic detection (the old build-flavor values from BuildConfig); any other
+        // preset is the user's manual pick of what used to be a separate APK.
+        val poll = if (chosen == Preset.AUTO) BuildConfig.POLL_INTERVAL_MS else chosen.pollIntervalMs
+        val history = if (chosen == Preset.AUTO) BuildConfig.HISTORY_SAMPLES else chosen.historySamples
+        val ecoPreset = if (chosen == Preset.AUTO) BuildConfig.ECO_MODE else chosen.ecoMode
+        val localDefault = if (chosen == Preset.AUTO) BuildConfig.LOCAL_MODEL_DEFAULT else chosen.localModelDefault
+
         val notes = ArrayList<String>()
-        notes += "flavor ${BuildConfig.FLAVOR}: poll ${BuildConfig.POLL_INTERVAL_MS} ms, history ${BuildConfig.HISTORY_SAMPLES} samples"
+        if (chosen == Preset.AUTO) {
+            notes += "preset auto: poll $poll ms, history $history samples"
+        } else {
+            notes += "preset ${chosen.label} (manual): poll $poll ms, history $history samples"
+        }
         notes += "device: ${ramMb} MB RAM, ABIs ${abis.joinToString(", ")}"
 
-        // Eco mode: flavor preset, or anything with little RAM, or the phone running on battery
-        // while critically low (plugged-in devices get full power - the J3 usually scans plugged in).
-        var eco = BuildConfig.ECO_MODE
+        // Eco mode: preset value, or anything with little RAM (plugged-in devices get full power -
+        // the J3 usually scans plugged in).
+        var eco = ecoPreset
         if (ramMb < 2500) {
             eco = true
-            notes += "low RAM: eco mode forced on"
+            if (!ecoPreset) notes += "low RAM: eco mode forced on"
         }
 
-        val localAllowed = BuildConfig.LOCAL_MODEL_DEFAULT && abis.any { it.startsWith("arm64") }
-        if (BuildConfig.LOCAL_MODEL_DEFAULT && !localAllowed) {
+        val localAllowed = localDefault && abis.any { it.startsWith("arm64") }
+        if (localDefault && !localAllowed) {
             notes += "no arm64 ABI: on-device AI model disabled (J3-style 32-bit ROM)"
         }
 
         return Tune(
-            pollIntervalMs = BuildConfig.POLL_INTERVAL_MS,
-            historySamples = BuildConfig.HISTORY_SAMPLES,
+            pollIntervalMs = poll,
+            historySamples = history,
             ecoMode = eco,
             localModelAllowed = localAllowed,
             deviceAbis = abis,
