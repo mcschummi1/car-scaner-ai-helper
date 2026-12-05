@@ -138,6 +138,9 @@ sealed interface ToolCall {
     /** Current date, time, time zone and basic device facts. */
     data class DeviceInfo(override val callId: String) : ToolCall
 
+    /** Reads the latest car-scanner diagnostic snapshot (vehicle, readings, anomalies, fault codes). */
+    data class CarData(override val callId: String) : ToolCall
+
     /**
      * Attaches workspace files to the answer as artifacts. Each [files] entry is a path and an
      * optional human-readable name; with a name the file is renamed in place first.

@@ -337,6 +337,7 @@ class ScannerViewModel(
             takenAtMs = System.currentTimeMillis(),
         )
         lastSnapshot = snapshot
+        com.sebialex.agent.obd.diag.CarDataHub.update(snapshot)
         _state.value = _state.value.copy(dtcs = dtcs, batteryVoltage = snapshot.batteryVoltage)
         // Web grounding is best-effort and only with a key; failures never block the handoff.
         settings.tinyFishKey()?.let { key ->

@@ -86,6 +86,8 @@ internal val BUILT_IN_PROVIDER_NAMES = mapOf(
  */
 enum class SettingsSection(val label: String, @androidx.annotation.DrawableRes val icon: Int, val parent: String? = null) {
     CAR_SCANNER("Car scanner", R.drawable.ic_car),
+    /** Sub-page of Car scanner: create, edit, import and export vehicle profiles. */
+    CAR_PROFILES("Custom profiles", R.drawable.ic_edit, parent = "CAR_SCANNER"),
     GENERAL("General", R.drawable.ic_shield),
     APPEARANCE("Customization", R.drawable.ic_palette),
     MODELS("Models", R.drawable.ic_code),
@@ -180,7 +182,8 @@ fun SettingsScreen(
             ) {
                 when (page) {
                     null -> HomeList { section = it }
-                    SettingsSection.CAR_SCANNER -> CarScannerSettings(settings, obdProfiles, obdDb, onOpenScanner)
+                    SettingsSection.CAR_SCANNER -> CarScannerSettings(settings, obdProfiles, obdDb, onOpenScanner, onOpenProfiles = { section = SettingsSection.CAR_PROFILES })
+                    SettingsSection.CAR_PROFILES -> ProfileEditorPage(obdProfiles)
                     SettingsSection.GENERAL -> {
                         SettingsGroup("Permissions") {
                             SwitchRow(

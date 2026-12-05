@@ -1,0 +1,78 @@
+{
+  "id": "toyota_prius_1.8_hybrid",
+  "make": "Toyota",
+  "model": "Prius",
+  "engineCode": "2ZR-FXE",
+  "engineName": "1.8 Hybrid petrol (2ZR-FXE, HSD)",
+  "fuel": "HYBRID",
+  "yearFrom": 2009,
+  "yearTo": 2015,
+  "protocol": {
+    "sp": "6",
+    "requestHeader": "7DF",
+    "responseFilter": "7E8",
+    "flowControlHeader": "7E0",
+    "flowControlData": "300000",
+    "physicalAddressing": false
+  },
+  "pids": [
+    {
+      "id": "rpm",
+      "label": "Engine RPM",
+      "unit": "rpm",
+      "request": "010C",
+      "bytes": 2,
+      "formula": "(A*256+B)/4"
+    },
+    {
+      "id": "coolant",
+      "label": "Coolant temperature",
+      "unit": "°C",
+      "request": "0105",
+      "bytes": 1,
+      "formula": "A-40",
+      "plausibilityMin": -40,
+      "plausibilityMax": 150
+    },
+    {
+      "id": "throttle",
+      "label": "Accelerator position",
+      "unit": "%",
+      "request": "0111",
+      "bytes": 1,
+      "formula": "A*0.392157",
+      "plausibilityMin": 0,
+      "plausibilityMax": 100
+    },
+    {
+      "id": "engine_load",
+      "label": "Calculated engine load",
+      "unit": "%",
+      "request": "0104",
+      "bytes": 1,
+      "formula": "A*0.392157",
+      "plausibilityMin": 0,
+      "plausibilityMax": 100
+    }
+  ],
+  "healthyRanges": {
+    "COLD_START": {
+      "coolant": {
+        "max": 40
+      }
+    },
+    "WARM_IDLE": {
+      "coolant": {
+        "min": 60,
+        "max": 105
+      }
+    },
+    "HIGH_IDLE_2500": {},
+    "OVERRUN": {}
+  },
+  "dfCodes": {},
+  "notes": [
+    "Hybrid: the petrol engine stops and restarts constantly, so idle RPM and trim ranges do not apply. The snapshot's operating-state detection is calibrated for conventional engines - read the raw values.",
+    "Generic SAE P-codes (P0xxx/P1xxx) are decoded with the built-in generic descriptions; this brand's dealer-level codes are not bundled - add them to dfCodes via a pull request with a documented source."
+  ]
+}

@@ -38,6 +38,7 @@ internal fun CarScannerSettings(
     profiles: ProfileRepository,
     obdDb: ObdDb,
     onOpenScanner: () -> Unit,
+    onOpenProfiles: () -> Unit = {},
 ) {
     val all = remember { profiles.all() }
     var selectedId by remember { mutableStateOf(settings.obdProfileId()) }
@@ -53,6 +54,7 @@ internal fun CarScannerSettings(
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         SettingsGroup("Vehicle") {
             NavRow("Open the live scanner", icon = R.drawable.ic_car, onClick = onOpenScanner)
+            NavRow("Custom profiles", value = "Create, edit, import vehicle profiles", icon = R.drawable.ic_edit, onClick = onOpenProfiles)
             all.forEach { profile ->
                 NavRow(
                     "${profile.make} ${profile.model} — ${profile.engineName}",
