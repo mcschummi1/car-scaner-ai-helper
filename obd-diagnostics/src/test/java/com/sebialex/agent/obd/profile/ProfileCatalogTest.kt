@@ -90,8 +90,10 @@ class ProfileCatalogTest {
         val ids = allFiles().map { it.nameWithoutExtension }.toSet()
         for (expected in setOf(
             "dacia_sandero_1.5_k9k", "dacia_duster_1.6_k4m", "dacia_duster_1.5_k9k", "dacia_logan_1.5_k9k",
+            "dacia_logan_1.4_mpi", "renault_symbol_1.5_k9k", "renault_modus_1.2_tce",
             "renault_clio_1.5_k9k", "renault_megane_1.6_k4m", "nissan_qashqai_1.5_dci",
-            "vw_golf_1.6_tdi", "vw_passat_2.0_tdi", "audi_a3_2.0_tdi",
+            "vw_golf_1.6_tdi", "vw_passat_2.0_tdi", "audi_a3_2.0_tdi", "vw_golf_3_1.8",
+            "mercedes_a140_m166",
             "bmw_320d_n47", "toyota_prius_1.8_hybrid", "opel_astra_j_1.7_cdti",
         )) {
             assertNotNull("missing bundled profile $expected", ids.contains(expected))

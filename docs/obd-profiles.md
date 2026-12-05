@@ -121,19 +121,22 @@ time it is opened.
 
 ## Bundled catalog and code tables
 
-The catalog (32 profiles) covers the Dacia/Renault engine families first, then VAG, BMW and
+The catalog (37 profiles) covers the Dacia/Renault engine families first, then VAG, BMW and
 the rest of the common European-market brands:
 
-- **Dacia/Renault (K9K diesel, K4M petrol)**: Sandero (dCi + TCe), Duster (dCi + petrol),
-  Logan, Clio, Captur, Megane; the Nissan Qashqai 1.5 dCi shares the Renault-built K9K and
-  therefore the same DF table. K9K profiles include the enhanced mode-22 DPF/engine DIDs.
-- **VAG**: VW Golf/Passat (TDI + TSI), Audi A3, Škoda Octavia, Seat Ibiza — with both the
-  5-digit VAG codes (as VCDS shows them) and their OBD-II P-code equivalents.
+- **Dacia/Renault (K9K diesel, K4M/K7J petrol)**: Sandero (dCi + TCe), Duster (dCi + petrol),
+  Logan (dCi + 1.4 MPI), Symbol 1.5 dCi, Modus 1.2 TCe, Clio, Captur, Megane; the Nissan
+  Qashqai 1.5 dCi shares the Renault-built K9K and therefore the same DF table. K9K profiles
+  include the enhanced mode-22 DPF/engine DIDs.
+- **VAG**: VW Golf 3 (AAM/ABS/ADZ), Golf 6/Passat (TDI + TSI), Audi A3, Škoda Octavia,
+  Seat Ibiza — with both the 5-digit VAG codes (as VCDS shows them) and their OBD-II
+  P-code equivalents. The Golf 3 profile carries an explicit warning: it mostly speaks
+  KWP1281, which an ELM327 cannot talk to.
 - **BMW**: 320d (N47) and 320i (N46/N43) with the DME hex-code table (mostly the petrol
   N4x/N5x family; the diesel DDE 4xxx codes are not bundled yet).
-- **Others** (generic SAE P-codes, decoded by the built-in fallback): Mercedes C 220 CDI,
-  Opel Astra/Corsa, Ford Focus/Fiesta, Peugeot 308, Citroën Berlingo, Toyota
-  Corolla/Yaris/Auris/Prius (hybrid), Honda Civic i-CTDi, Kia cee'd, Chevrolet Cruze.
+- **Others** (generic SAE P-codes, decoded by the built-in fallback): Mercedes A 140 (pre-EOBD
+  warning) and C 220 CDI, Opel Astra/Corsa, Ford Focus/Fiesta, Peugeot 308, Citroën Berlingo,
+  Toyota Corolla/Yaris/Auris/Prius (hybrid), Honda Civic i-CTDi, Kia cee'd, Chevrolet Cruze.
 
 ### Data sources used
 
