@@ -1174,7 +1174,12 @@ class OpenRouterBrain(
         private fun toolNameOf(t: JsonElement): String? =
             (((t as? JsonObject)?.get("function") as? JsonObject)?.get("name") as? JsonPrimitive)?.content
 
-        private val COMPACT_TOOLS = setOf("web_search", "web_fetch", "shell", "python", "read_file", "write_file", "edit_file", "list_files", "device_info", "check_tools", "attach_files")
+        /** The compact tool set local on-device models get: small schemas only, so the car tools
+         *  are in (tiny JSON, no params beyond one int) - otherwise offline diagnosis is blind. */
+        private val COMPACT_TOOLS = setOf(
+            "web_search", "web_fetch", "shell", "python", "read_file", "write_file", "edit_file",
+            "list_files", "device_info", "car_data", "car_live_data", "car_trips", "check_tools", "attach_files",
+        )
 
         /** A function schema with typed parameters: (name, type, description, required). */
         private fun typedFn(name: String, description: String, vararg params: Param): JsonElement = buildJsonObject {
