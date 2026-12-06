@@ -420,7 +420,10 @@ class LocalBrain(
         val files = ctx.workspaceFiles.take(MAX_FILES)
         val base = if (loaded.toolCalling) OpenRouterBrain.COMPACT_SYSTEM_PROMPT else NO_TOOLS_PROMPT
         val memory = if (loaded.toolCalling && ctx.memoryTool) "\n" + OpenRouterBrain.MEMORY_PROMPT else ""
-        return base + memory + "\nYou run fully on this phone (${loaded.name}, ${loaded.backend}). Today is $date.\n" +
+        // Models without tool calling cannot fetch the scan themselves, so the latest car data
+        // rides along in the system prompt - otherwise offline diagnosis is blind to the car.
+        val car = if (!loaded.toolCalling) com.sebialex.agent.obd.diag.CarDataHub.report()?.let { "\n$it\n" } ?: "" else ""
+        return base + memory + car + "\nYou run fully on this phone (${loaded.name}, ${loaded.backend}). Today is $date.\n" +
             (if (files.isEmpty()) "The workspace is empty." else "Workspace files:\n" + files.joinToString("\n")) +
             ctx.customSection()
     }
