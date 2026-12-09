@@ -162,6 +162,55 @@ class ToolExecutor(
                         ToolResult(call.callId, true, "${db.tripCount()} trips stored, newest first:\n\n" + trips.joinToString("\n\n") { it.describe() })
                     }
                 }
+                is ToolCall.CarLocation -> {
+                    val fix = com.sebialex.agent.data.obd.CarBridge.lastFix
+                    if (fix == null) {
+                        ToolResult(
+                            call.callId, false,
+                            "No GPS fix yet. Ask the user to open the Scanner tab with location permission and GPS enabled " +
+                                "(the app only listens while the Scanner is open).",
+                        )
+                    } else {
+                        val age = (System.currentTimeMillis() - fix.atMs) / 1000
+                        ToolResult(
+                            call.callId, true,
+                            buildString {
+                                append("GPS fix (${age}s old): lat ${"%.5f".format(fix.latitude)}, lon ${"%.5f".format(fix.longitude)}")
+                                fix.accuracyM?.let { append(", ±${"%.0f".format(it)} m") }
+                                fix.speedKmh?.let { append(", speed ${"%.1f".format(it)} km/h") }
+                                fix.headingDeg?.let { append(", heading ${"%.0f".format(it)}°") }
+                                fix.altitudeM?.let { append(", altitude ${"%.0f".format(it)} m") }
+                            },
+                        )
+                    }
+                }
+                is ToolCall.CarWeather -> carWeather(call)
+                is ToolCall.CarCodes -> {
+                    val reader = com.sebialex.agent.data.obd.CarBridge.codeReader
+                    if (reader == null) {
+                        ToolResult(
+                            call.callId, false,
+                            "The Scanner has not been opened in this session, so there is no adapter to read codes from. " +
+                                "Ask the user to open the Scanner tab and connect the ELM327 adapter first.",
+                        )
+                    } else {
+                        ToolResult(call.callId, true, reader())
+                    }
+                }
+                is ToolCall.CarVin -> {
+                    val reader = com.sebialex.agent.data.obd.CarBridge.vinReader
+                    if (reader == null) {
+                        ToolResult(
+                            call.callId, false,
+                            "The Scanner has not been opened in this session, so there is no adapter to read the VIN from. " +
+                                "Ask the user to open the Scanner tab and connect the ELM327 adapter first.",
+                        )
+                    } else {
+                        ToolResult(call.callId, true, reader())
+                    }
+                }
+                is ToolCall.TorqueSpecs ->
+                    ToolResult(call.callId, true, com.sebialex.agent.obd.diag.TorqueSpecs.lookup(call.component))
                 is ToolCall.ViewImage -> viewImage(call)
                 is ToolCall.PreviewWebapp -> previewWebapp(call)
                 // Answered by the orchestrator through the chat (ChatTools); never run on the device.
@@ -369,5 +418,72 @@ class ToolExecutor(
         // 127 from Termux's bash = command not found: Python itself is not installed yet.
         if (r.exitCode == 127 && "not found" in r.output) out.append('\n').append(MISSING_PYTHON)
         return ToolResult(call.callId, r.exitCode == 0, out.toString().trimEnd(), exitCode = r.exitCode)
+    }
+
+    /**
+     * car_weather: current conditions + a short forecast from Open-Meteo (free, no key) for
+     * the given coordinate or the car's last GPS fix. Cold rain, heat and headwind all change
+     * what a symptom means, so the diagnosis gets the weather as context.
+     */
+    private suspend fun carWeather(call: ToolCall.CarWeather): ToolResult {
+        val lat = call.lat ?: com.sebialex.agent.data.obd.CarBridge.lastFix?.latitude
+        val lon = call.lon ?: com.sebialex.agent.data.obd.CarBridge.lastFix?.longitude
+        if (lat == null || lon == null) {
+            return ToolResult(
+                call.callId, false,
+                "No location: there is no GPS fix yet and no coordinates were given. Ask for the car's location first " +
+                    "(car_location), or pass lat/lon explicitly.",
+            )
+        }
+        val hours = call.hours.coerceIn(1, 24)
+        val url = "https://api.open-meteo.com/v1/forecast?latitude=${"%.3f".format(lat)}&longitude=${"%.3f".format(lon)}" +
+            "&current=temperature_2m,precipitation,wind_speed_10m,weather_code" +
+            "&hourly=temperature_2m,precipitation,wind_speed_10m&forecast_hours=$hours"
+        val (code, body) = withContext(kotlinx.coroutines.Dispatchers.IO) { httpGet(url) }
+        if (code != 200) {
+            return ToolResult(call.callId, false, "Weather request failed: HTTP $code (open-meteo may be unreachable).")
+        }
+        return try {
+            val root = org.json.JSONObject(body)
+            val cur = root.getJSONObject("current")
+            val sb = StringBuilder()
+            sb.append("Weather at ${"%.3f".format(lat)}, ${"%.3f".format(lon)}: ")
+                .append("${cur.optDouble("temperature_2m", Double.NaN)}°C, ")
+                .append("precip ${cur.optDouble("precipitation", 0.0)} mm last hour, ")
+                .append("wind ${cur.optDouble("wind_speed_10m", Double.NaN)} km/h")
+                .append("\nNext ${hours}h:")
+            val hourly = root.getJSONObject("hourly")
+            val times = hourly.getJSONArray("time")
+            val temps = hourly.getJSONArray("temperature_2m")
+            val rain = hourly.getJSONArray("precipitation")
+            val wind = hourly.getJSONArray("wind_speed_10m")
+            var rainTotal = 0.0
+            for (i in 0 until minOf(hours, times.length())) {
+                rainTotal += rain.optDouble(i, 0.0)
+                sb.append("\n- ${times.optString(i)}: ${temps.optDouble(i, Double.NaN)}°C, ")
+                    .append("${rain.optDouble(i, 0.0)} mm, ${wind.optDouble(i, Double.NaN)} km/h wind")
+            }
+            sb.append("\nTotal expected rain in the window: ${"%.1f".format(rainTotal)} mm")
+            ToolResult(call.callId, true, sb.toString())
+        } catch (e: Exception) {
+            ToolResult(call.callId, false, "Could not parse the weather answer: ${e.message ?: "malformed JSON"}")
+        }
+    }
+
+    /** Tiny GET with a cap on the response (open-meteo answers are a few KB). */
+    private fun httpGet(url: String): Pair<Int, String> {
+        val conn = (java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            setRequestProperty("User-Agent", "car-scaner-ai-helper/0.2")
+        }
+        return try {
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val bytes = stream?.use { it.readBytes() } ?: ByteArray(0)
+            code to String(bytes.take(256 * 1024).toByteArray(), Charsets.UTF_8)
+        } finally {
+            runCatching { conn.disconnect() }
+        }
     }
 }

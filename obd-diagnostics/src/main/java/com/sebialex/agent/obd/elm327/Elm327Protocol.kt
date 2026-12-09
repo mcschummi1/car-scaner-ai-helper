@@ -189,6 +189,38 @@ class Elm327Protocol(
         return if (dtc == null && frame.rpm == null && frame.speedKmh == null) null else frame
     }
 
+    /**
+     * Reads the 17-character VIN (mode 09 PID 02). The answer is multi-line, hex-coded ASCII,
+     * and its framing differs per adapter (ISO-TP numbered lines or plain consecutive frames),
+     * so the parser tolerates both and extracts the VIN with the standard alphabet
+     * (no I/O/Q). Returns null when the ECU or adapter does not answer.
+     */
+    suspend fun readVin(): String? {
+        val raw = request("0902", DTC_TIMEOUT) ?: return null
+        val hex = StringBuilder()
+        for (line in cleanResponse(raw, "0902")) {
+            // Drop an ISO-TP frame index ("0:", "1:") if the adapter numbers its lines.
+            val colon = line.indexOf(':')
+            val data = if (colon in 0..2) line.substring(colon + 1) else line
+            hex.append(data.filter { it.isDigit() || it in 'A'..'F' || it in 'a'..'f' }.uppercase())
+        }
+        val all = hex.toString()
+        if (all.length < 34) return null
+        // The first frame echoes service+PID+count ("490201"); later repeats are padding.
+        val body = all.replace("490201", "")
+        // Hex-decode and look for the VIN on both alignments (a stray length byte can shift pairs).
+        for (offset in 0..1) {
+            val chars = StringBuilder()
+            var i = offset
+            while (i + 2 <= body.length) {
+                body.substring(i, i + 2).toIntOrNull(16)?.let { chars.append(((it and 0xFF).toChar())) }
+                i += 2
+            }
+            Regex("[A-HJ-NPR-Z0-9]{17}").find(chars.toString())?.let { return it.value }
+        }
+        return null
+    }
+
     private suspend fun readDtcMode(mode: String, status: Dtc.Status): List<Dtc> {
         val raw = request(mode, DTC_TIMEOUT) ?: return emptyList()
         val hex = cleanResponse(raw, mode).joinToString("") { it.compactHex() }

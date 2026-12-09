@@ -151,6 +151,29 @@ sealed interface ToolCall {
     /** Reads the trip journal: automatically recorded per-trip statistics (distance, fuel, road mix, smoothness, notes). */
     data class CarTrips(override val callId: String) : ToolCall
 
+    /** The phone's current GPS fix (lat, lon, accuracy, speed, heading). Ties readings to a place. */
+    data class CarLocation(override val callId: String) : ToolCall
+
+    /**
+     * Current weather + a short forecast for a coordinate (defaults to the last GPS fix).
+     * Open-Meteo, no key. "Hunting idle in the rain" diagnoses differently than in dry heat.
+     */
+    data class CarWeather(
+        override val callId: String,
+        val hours: Int = 3,
+        val lat: Double? = null,
+        val lon: Double? = null,
+    ) : ToolCall
+
+    /** Reads stored/pending/permanent fault codes with the freeze frame and repair hints, live from the adapter. */
+    data class CarCodes(override val callId: String) : ToolCall
+
+    /** Reads the VIN (mode 09) and decodes make and model year offline. */
+    data class CarVin(override val callId: String) : ToolCall
+
+    /** Offline tightening-torque table (Duster/K4M/K9K + generic metric bolts). */
+    data class TorqueSpecs(override val callId: String, val component: String = "") : ToolCall
+
     /**
      * Attaches workspace files to the answer as artifacts. Each [files] entry is a path and an
      * optional human-readable name; with a name the file is renamed in place first.

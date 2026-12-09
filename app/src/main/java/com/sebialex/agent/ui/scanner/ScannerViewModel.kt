@@ -112,6 +112,13 @@ class ScannerViewModel(
     @Volatile private var gpsSpeedKmh: Double? = null
     private var gpsListener: LocationListener? = null
 
+    init {
+        // The agent's car tools (car_codes / car_vin) reach the adapter through this bridge;
+        // the closures run the same request path as the UI, serialized on requestMutex.
+        com.sebialex.agent.data.obd.CarBridge.codeReader = { readCodesBlocking() }
+        com.sebialex.agent.data.obd.CarBridge.vinReader = { readVinBlocking() }
+    }
+
     private fun hasLocationPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
@@ -122,6 +129,16 @@ class ScannerViewModel(
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
         val listener = LocationListener { loc ->
             if (loc.hasSpeed()) gpsSpeedKmh = loc.speed * 3.6
+            // Full fix for the agent's car_location / car_weather tools.
+            com.sebialex.agent.data.obd.CarBridge.lastFix = com.sebialex.agent.data.obd.CarBridge.GpsFix(
+                latitude = loc.latitude,
+                longitude = loc.longitude,
+                accuracyM = if (loc.hasAccuracy()) loc.accuracy else null,
+                speedKmh = if (loc.hasSpeed()) loc.speed * 3.6 else null,
+                headingDeg = if (loc.hasBearing()) loc.bearing else null,
+                altitudeM = if (loc.hasAltitude()) loc.altitude else null,
+                atMs = System.currentTimeMillis(),
+            )
         }
         try {
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, listener, context.mainLooper)
@@ -645,6 +662,56 @@ class ScannerViewModel(
                 freezeFrame = frame,
                 status = "${codes.size} fault code(s)" + if (frame != null) " - freeze frame captured" else "",
             )
+        }
+    }
+
+    /**
+     * Live fault-code read for the agent's car_codes tool: stored/pending/permanent DTCs with
+     * meanings, repair hints and the freeze frame. Serialized against the poll loop so the
+     * adapter never gets two questions at once. Never throws — returns an ERROR sentence.
+     */
+    private suspend fun readCodesBlocking(): String {
+        val p = protocol
+            ?: return "ERROR: no adapter connected - the Scanner tab is not connected to an ELM327 adapter right now."
+        return try {
+            requestMutex.withLock {
+                val codes = p.readDtcs()
+                val frame = if (codes.isNotEmpty()) runCatching { p.readFreezeFrame() }.getOrNull() else null
+                if (codes.isEmpty()) {
+                    "No stored, pending or permanent fault codes - the ECU reports a clean memory."
+                } else {
+                    buildString {
+                        append("${codes.size} fault code(s), read live from the adapter:")
+                        for (c in codes) {
+                            append("\n- ${c.code} (${c.status.name.lowercase()})")
+                            com.sebialex.agent.obd.diag.FixGuides.guideFor(c.code)?.let { g ->
+                                append("\n  Meaning: ${g.title} - ${g.meaning}")
+                                if (g.steps.isNotEmpty()) append("\n  Cheap checks first: ${g.steps.take(3).joinToString("; ")}")
+                            }
+                        }
+                        frame?.let { append("\n\nFreeze frame (engine state when the code stored): ${it.describe()}") }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            "ERROR: fault-code read failed (${e.message ?: "adapter unreachable"}). The connection may have dropped; " +
+                "the auto-reconnect will bring it back, or ask the user to reconnect."
+        }
+    }
+
+    /** Live VIN read (mode 09) for the agent's car_vin tool. Same contract as [readCodesBlocking]. */
+    private suspend fun readVinBlocking(): String {
+        val p = protocol
+            ?: return "ERROR: no adapter connected - the Scanner tab is not connected to an ELM327 adapter right now."
+        return try {
+            requestMutex.withLock {
+                val vin = p.readVin()
+                    ?: return@withLock "ERROR: the adapter did not return a VIN - some older adapters or ECUs refuse mode 09. " +
+                        "Ask the user to read it from the windshield or registration instead."
+                "VIN read from the adapter:\n" + com.sebialex.agent.obd.diag.VinDecode.decode(vin)
+            }
+        } catch (e: Exception) {
+            "ERROR: VIN read failed (${e.message ?: "adapter unreachable"})."
         }
     }
 

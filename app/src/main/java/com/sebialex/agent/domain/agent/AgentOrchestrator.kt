@@ -700,6 +700,11 @@ class AgentOrchestrator(
         is ToolCall.CarData -> Step(nextId(), StepKind.SHELL, "car data", "car_data", "{}", startedAt = now())
         is ToolCall.CarLiveData -> Step(nextId(), StepKind.SHELL, "live car data ${call.seconds}s", "car_live_data", args(call), startedAt = now())
         is ToolCall.CarTrips -> Step(nextId(), StepKind.SHELL, "trip journal", "car_trips", "{}", startedAt = now())
+        is ToolCall.CarLocation -> Step(nextId(), StepKind.SHELL, "GPS fix", "car_location", "{}", startedAt = now())
+        is ToolCall.CarWeather -> Step(nextId(), StepKind.SHELL, "weather for the car's location", "car_weather", args(call), startedAt = now())
+        is ToolCall.CarCodes -> Step(nextId(), StepKind.SHELL, "fault codes + freeze frame", "car_codes", "{}", startedAt = now())
+        is ToolCall.CarVin -> Step(nextId(), StepKind.SHELL, "read VIN", "car_vin", "{}", startedAt = now())
+        is ToolCall.TorqueSpecs -> Step(nextId(), StepKind.SHELL, "torque specs", "torque_specs", args(call), startedAt = now())
         is ToolCall.ViewImage -> Step(nextId(), StepKind.FILE_READ, "look at ${call.path.substringAfterLast('/')}", "view_image", args(call), path = call.path, startedAt = now())
         is ToolCall.PreviewWebapp -> Step(nextId(), StepKind.FILE_READ, "preview ${call.path}", "preview_webapp", args(call), startedAt = now())
         // Audit-only rows: the chat shows these as cards.

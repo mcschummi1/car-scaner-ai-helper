@@ -76,6 +76,12 @@ class PermissionPolicy(
         is ToolCall.CarData -> PermissionDecision.Allow
         is ToolCall.CarLiveData -> PermissionDecision.Allow
         is ToolCall.CarTrips -> PermissionDecision.Allow
+        is ToolCall.CarLocation -> PermissionDecision.Allow
+        // car_weather talks to open-meteo.com: it follows the same ask-before-web setting as web_search.
+        is ToolCall.CarWeather -> if (askBeforeWebAccess()) PermissionDecision.Ask(RiskReason.NETWORK, "weather lookup (open-meteo)") else PermissionDecision.Allow
+        is ToolCall.CarCodes -> PermissionDecision.Allow
+        is ToolCall.CarVin -> PermissionDecision.Allow
+        is ToolCall.TorqueSpecs -> PermissionDecision.Allow
         // Only runs `command -v` lookups; changes nothing.
         is ToolCall.CheckTools -> PermissionDecision.Allow
         is ToolCall.CopyFile -> if (isOutside(call.from) || isOutside(call.to)) {
