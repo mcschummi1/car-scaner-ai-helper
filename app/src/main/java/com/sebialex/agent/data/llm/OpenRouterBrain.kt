@@ -506,6 +506,12 @@ class OpenRouterBrain(
             is ToolCall.CarData -> "car_data"
             is ToolCall.CarLiveData -> "car_live_data"
             is ToolCall.CarTrips -> "car_trips"
+            is ToolCall.CarLocation -> "car_location"
+            is ToolCall.CarWeather -> "car_weather"
+            is ToolCall.CarCodes -> "car_codes"
+            is ToolCall.CarVin -> "car_vin"
+            is ToolCall.TorqueSpecs -> "torque_specs"
+            is ToolCall.CarWatch -> "car_watch"
             is ToolCall.CheckTools -> "check_tools"
             is ToolCall.AttachFiles -> "attach_files"
             is ToolCall.CopyFile -> "copy_file"
@@ -572,6 +578,16 @@ class OpenRouterBrain(
             is ToolCall.CarData -> "{}"
             is ToolCall.CarLiveData -> buildJsonObject { put("seconds", c.seconds) }.toString()
             is ToolCall.CarTrips -> "{}"
+            is ToolCall.CarLocation -> "{}"
+            is ToolCall.CarWeather -> buildJsonObject {
+                put("hours", c.hours)
+                c.lat?.let { put("lat", it) }
+                c.lon?.let { put("lon", it) }
+            }.toString()
+            is ToolCall.CarCodes -> "{}"
+            is ToolCall.CarVin -> "{}"
+            is ToolCall.TorqueSpecs -> buildJsonObject { put("component", c.component) }.toString()
+            is ToolCall.CarWatch -> buildJsonObject { put("action", c.action) }.toString()
             is ToolCall.CopyFile -> buildJsonObject { put("from", c.from); put("to", c.to) }.toString()
             is ToolCall.FileInfo -> buildJsonObject { put("path", c.path) }.toString()
             is ToolCall.ZipFiles -> buildJsonObject { putJsonArray("paths") { c.paths.forEach { add(it) } }; put("output", c.output) }.toString()
@@ -701,6 +717,20 @@ class OpenRouterBrain(
                     id, arg("seconds")?.trim()?.toDoubleOrNull()?.toInt()?.coerceIn(5, 120) ?: 30,
                 )
                 "car_trips" -> ToolCall.CarTrips(id)
+                "car_location" -> ToolCall.CarLocation(id)
+                "car_weather" -> ToolCall.CarWeather(
+                    id,
+                    arg("hours")?.trim()?.toDoubleOrNull()?.toInt()?.coerceIn(1, 24) ?: 3,
+                    arg("lat")?.trim()?.toDoubleOrNull(),
+                    arg("lon")?.trim()?.toDoubleOrNull(),
+                )
+                "car_codes" -> ToolCall.CarCodes(id)
+                "car_vin" -> ToolCall.CarVin(id)
+                "torque_specs" -> ToolCall.TorqueSpecs(id, arg("component")?.trim().orEmpty())
+                "car_watch" -> ToolCall.CarWatch(
+                    id,
+                    (arg("action") ?: "status").trim().lowercase().takeIf { it in setOf("start", "stop", "status") } ?: "status",
+                )
                 "copy_file" -> {
                     val from = arg("from")?.takeIf { it.isNotBlank() } ?: return missing("from")
                     val to = arg("to")?.takeIf { it.isNotBlank() } ?: return missing("to")
@@ -1015,12 +1045,16 @@ class OpenRouterBrain(
         /** One-line list of the agent's tools, shown in Settings > About. */
         const val TOOL_NAMES = "web_search, web_fetch, shell, python, read_file, write_file, edit_file, document, list_files, " +
             "search_files, move_file, copy_file, delete_file, file_info, zip_files, unzip_file, download_file, http_request, " +
-            "device_info, car_data, car_live_data, car_trips, check_tools, attach_files, generate_image, generate_video, view_image, ask_user, todo, preview_webapp, spawn_subagent, user_memory"
+            "device_info, car_data, car_live_data, car_trips, car_location, car_weather, car_codes, car_vin, torque_specs, " +
+                "car_watch, check_tools, attach_files, generate_image, generate_video, view_image, ask_user, todo, preview_webapp, spawn_subagent, user_memory"
 
         const val TOOL_SUMMARY = "web_search, web_fetch, shell (Termux: bash, apt, pkg, pip), python, read_file, write_file, edit_file, document, " +
             "list_files, search_files, move_file, copy_file, delete_file, file_info, zip_files, unzip_file, download_file, " +
             "http_request, device_info, car_data (latest OBD2 scan: readings, anomalies, fault codes), " +
                 "car_live_data (watch live sensors for 5-120 s and report trends), car_trips (recorded trips with fuel/road mix/smoothness), " +
+                "car_location (GPS fix), car_weather (conditions + forecast for the car's position), " +
+                "car_codes (live fault codes + freeze frame), car_vin (identify the exact car), torque_specs (tightening torques), " +
+                "car_watch (unlimited live watch: OBD+GPS+weather merged, start/status/stop, CSV on stop), " +
                 "check_tools, attach_files, " +
             "generate_image, generate_video, view_image, ask_user, todo, preview_webapp, " +
             "spawn_subagent (parallel subagents) when subagent models are set, conversation_memory when memory of past chats is on, " +
@@ -1205,7 +1239,8 @@ class OpenRouterBrain(
          *  are in (tiny JSON, no params beyond one int) - otherwise offline diagnosis is blind. */
         private val COMPACT_TOOLS = setOf(
             "web_search", "web_fetch", "shell", "python", "read_file", "write_file", "edit_file",
-            "list_files", "device_info", "car_data", "car_live_data", "car_trips", "check_tools", "attach_files",
+            "list_files", "device_info", "car_data", "car_live_data", "car_trips", "car_location", "car_weather",
+            "car_codes", "car_vin", "torque_specs", "car_watch", "check_tools", "attach_files",
         )
 
         /** A function schema with typed parameters: (name, type, description, required). */
@@ -1363,6 +1398,44 @@ class OpenRouterBrain(
                     "car_trips", "Read the trip journal: automatically recorded trips with distance, fuel used and L/100km, " +
                         "idle/urban/mixed/highway share, engine smoothness score, wheelspin, limiter events and engine-health notes. " +
                         "Empty result when no trip has been recorded yet.",
+                ),
+                typedFn(
+                    "car_location", "The car's (phone's) current GPS fix: latitude, longitude, accuracy, speed, heading, altitude, age. " +
+                        "Use it to tie a reading or a fault to a place, or before asking for the weather. Fails while no GPS fix exists " +
+                        "(the Scanner tab is closed or location permission is missing).",
+                ),
+                typedFn(
+                    "car_weather", "Current weather + a short forecast for a coordinate (defaults to the car's last GPS fix). " +
+                        "Cold rain, heat and headwind change what a symptom means — use it as diagnosis context. " +
+                        "Data from Open-Meteo (free, no key).",
+                    Param("hours", "integer", "Forecast hours to include, 1-24 (default 3)", required = false),
+                    Param("lat", "number", "Latitude override; default is the car's last GPS fix", required = false),
+                    Param("lon", "number", "Longitude override; default is the car's last GPS fix", required = false),
+                ),
+                typedFn(
+                    "car_codes", "Read fault codes live from the adapter right now: stored, pending and permanent DTCs, each with " +
+                        "its meaning, repair hints, and the freeze frame (engine state when the code was stored). " +
+                        "Fails when the Scanner tab has no adapter connected.",
+                ),
+                typedFn(
+                    "car_vin", "Read the vehicle identification number (mode 09) from the adapter and decode make and model year " +
+                        "offline. Use it to identify the exact car before looking up parts. Fails when no adapter is connected " +
+                        "or the ECU refuses mode 09.",
+                ),
+                typedFn(
+                    "torque_specs", "Offline tightening-torque table for the Dacia Duster / Renault K4M and K9K engines plus " +
+                        "generic metric bolts. Use before telling the user to tighten anything.",
+                    Param("component", "string", "What is being tightened, e.g. \"spark plugs\", \"wheel bolts\", \"oil drain\"", required = false),
+                ),
+                typedFn(
+                    "car_watch", "Watch the car live for an unlimited time while driving: merges OBD readings (rpm, speed, " +
+                        "coolant, MAP, MAF, trims, throttle) with GPS speed and position, one row per second, plus the weather " +
+                        "snapshot at start. When the engine is off (RPM under 300) rows keep flowing with engine_off=true and " +
+                        "GPS stays live; rows only pause after 5 continuous minutes of engine off, and resume by themselves. " +
+                        "action=\"start\" begins (runs until you stop it), action=\"status\" shows the live table " +
+                        "and per-sensor stats so far, action=\"stop\" ends it and writes the whole window to a workspace " +
+                        "CSV you can analyze with python. Needs the Scanner connected.",
+                    Param("action", "string", "\"start\", \"status\" (default) or \"stop\"", required = false),
                 ),
                 ATTACH_TOOL,
                 typedFn(
