@@ -295,47 +295,59 @@ class ScannerViewModel(
         }
         if (boundId != null && boundId != settings.obdProfileId()) settings.setObdProfileId(boundId)
         viewModelScope.launch {
-            _state.value = _state.value.copy(busy = true, status = "Connecting to ${device.name}…", lastError = null)
-            val adapter = BluetoothScanner.adapter(context)
-            val remote = adapter?.getRemoteDevice(device.address)
-            val t: Elm327Transport = when {
-                device.ble && remote != null -> BleElm327Transport(context, remote)
-                remote != null -> SppElm327Transport(context, remote)
-                else -> run {
-                    _state.value = _state.value.copy(busy = false, status = "Not connected", lastError = "Unknown device")
-                    return@launch
-                }
+            if (!openSession(device, profile)) return@launch
+            // Bind this adapter to this car (unless it already is) and start the trip journal.
+            if (boundId != profile.id) runCatching { obdDb.setGarageBinding(device.address, profile.id) }
+            startTrip(profile)
+            startPolling()
+        }
+    }
+
+    /**
+     * Opens the transport, runs the ELM327 init sequence and flips the UI to connected.
+     * Returns false when the session could not be established. With [showErrors] false
+     * (reconnect attempts) failures stay quiet: the reconnect loop owns the status line.
+     */
+    private suspend fun openSession(device: Elm327Device, profile: ObdProfile, showErrors: Boolean = true): Boolean {
+        _state.value = _state.value.copy(busy = true, status = "Connecting to ${device.name}…", lastError = null)
+        val adapter = BluetoothScanner.adapter(context)
+        val remote = adapter?.getRemoteDevice(device.address)
+        val t: Elm327Transport = when {
+            device.ble && remote != null -> BleElm327Transport(context, remote)
+            remote != null -> SppElm327Transport(context, remote)
+            else -> {
+                _state.value = _state.value.copy(busy = false, status = "Not connected", lastError = "Unknown device")
+                return false
             }
-            try {
-                t.connect()
-                val p = Elm327Protocol(t) { line -> _state.value = _state.value.copy(status = line) }
-                _state.value = _state.value.copy(status = "Initializing ELM327 (${profile.make} ${profile.model})…")
-                val hint = Elm327Protocol.ProtocolHint(
-                    sp = profile.protocol.sp,
-                    requestHeader = profile.protocol.requestHeader,
-                    responseFilter = profile.protocol.responseFilter,
-                    flowControlHeader = profile.protocol.flowControlHeader,
-                    flowControlData = profile.protocol.flowControlData,
-                    physicalAddressing = profile.protocol.physicalAddressing,
-                )
-                p.initialize(hint)
-                transport = t
-                protocol = p
-                analyzer.reset()
-                latest.clear()
-                _state.value = _state.value.copy(
-                    busy = false,
-                    connected = true,
-                    connectedDevice = device,
-                    status = "Connected to ${device.name}",
-                    profile = profile,
-                )
-                // Bind this adapter to this car (unless it already is) and start the trip journal.
-                if (boundId != profile.id) runCatching { obdDb.setGarageBinding(device.address, profile.id) }
-                startTrip(profile)
-                startPolling()
-            } catch (e: Exception) {
-                runCatching { t.disconnect() }
+        }
+        return try {
+            t.connect()
+            val p = Elm327Protocol(t) { line -> _state.value = _state.value.copy(status = line) }
+            _state.value = _state.value.copy(status = "Initializing ELM327 (${profile.make} ${profile.model})…")
+            val hint = Elm327Protocol.ProtocolHint(
+                sp = profile.protocol.sp,
+                requestHeader = profile.protocol.requestHeader,
+                responseFilter = profile.protocol.responseFilter,
+                flowControlHeader = profile.protocol.flowControlHeader,
+                flowControlData = profile.protocol.flowControlData,
+                physicalAddressing = profile.protocol.physicalAddressing,
+            )
+            p.initialize(hint)
+            transport = t
+            protocol = p
+            analyzer.reset()
+            latest.clear()
+            _state.value = _state.value.copy(
+                busy = false,
+                connected = true,
+                connectedDevice = device,
+                status = "Connected to ${device.name}",
+                profile = profile,
+            )
+            true
+        } catch (e: Exception) {
+            runCatching { t.disconnect() }
+            if (showErrors) {
                 _state.value = _state.value.copy(
                     busy = false,
                     connected = false,
@@ -344,16 +356,19 @@ class ScannerViewModel(
                     lastError = e.message ?: "Connection failed",
                 )
             }
+            false
         }
     }
 
     fun disconnect() {
+        cancelReconnect()
         stopPolling()
         endTrip()
         transport?.disconnect()
         transport = null
         protocol = null
         _state.value = _state.value.copy(
+            busy = false,
             connected = false,
             polling = false,
             connectedDevice = null,
@@ -373,7 +388,15 @@ class ScannerViewModel(
         pollJob = viewModelScope.launch(pollDispatcher) {
             runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
             while (true) {
-                pollOnce(profile)
+                // A dropped adapter throws out of the transport (BLE write rejected, link gone);
+                // the loop must survive it and let the reconnect bring the session back.
+                try {
+                    pollOnce(profile)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    notePollFailure()
+                }
                 delay(nextPollDelayMs())
             }
         }
@@ -422,7 +445,83 @@ class ScannerViewModel(
         _state.value = _state.value.copy(polling = false)
     }
 
+    // ---- Auto-reconnect ----
+    // BLE adapters drop when the ignition blips, the adapter sleeps or the phone wanders out
+    // of range. A dropped GATT link is visible on the transport; a wedged adapter (SPP or a
+    // silent clone) shows up as polls that return nothing at all. Either way, quietly bring
+    // the session back with a growing delay instead of leaving a dead dashboard that says
+    // "connected". The trip journal keeps running through the gap.
+
+    /** Consecutive polls that produced no readings at all. */
+    private var failedPolls = 0
+
+    /** True while a reconnect attempt loop is running (also read from the poll thread). */
+    @Volatile
+    private var reconnecting = false
+
+    private var reconnectJob: kotlinx.coroutines.Job? = null
+
+    private fun notePollFailure() {
+        failedPolls++
+        // A dead GATT link is definitive; otherwise wait for several empty polls before
+        // concluding the adapter is gone (a parked car with the ignition off also answers
+        // nothing, and there is no point re-initializing the ELM327 for that).
+        val dead = transport?.connected == false
+        if (dead || failedPolls >= 10) scheduleReconnect()
+    }
+
+    private fun scheduleReconnect() {
+        if (reconnecting) return
+        val device = _state.value.connectedDevice ?: return
+        val profile = _state.value.profile ?: activeProfile() ?: return
+        reconnecting = true
+        reconnectJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            var waitMs = 1_000L
+            var attempt = 0
+            while (attempt < 6) {
+                attempt++
+                _state.value = _state.value.copy(
+                    busy = true,
+                    status = "Connection lost — reconnecting to ${device.name} (attempt $attempt of 6)…",
+                )
+                delay(waitMs)
+                waitMs = (waitMs * 2).coerceAtMost(30_000L)
+                val ok = runCatching { openSession(device, profile, showErrors = false) }.getOrDefault(false)
+                if (ok) {
+                    reconnecting = false
+                    failedPolls = 0
+                    _state.value = _state.value.copy(status = "Reconnected to ${device.name}", lastError = null)
+                    // Idempotent: the poll loop never died, this just re-arms it if it did.
+                    startPolling()
+                    return@launch
+                }
+            }
+            // Gave up: close the session out the way a manual disconnect would.
+            reconnecting = false
+            runCatching { transport?.disconnect() }
+            transport = null
+            protocol = null
+            _state.value = _state.value.copy(
+                busy = false,
+                connected = false,
+                polling = false,
+                connectedDevice = null,
+                status = "Not connected",
+                lastError = "Lost ${device.name} and could not reconnect — tap it to connect again.",
+            )
+            endTrip()
+        }
+    }
+
+    private fun cancelReconnect() {
+        reconnectJob?.cancel()
+        reconnectJob = null
+        reconnecting = false
+        failedPolls = 0
+    }
+
     private suspend fun pollOnce(profile: ObdProfile) {
+        if (reconnecting) return
         val p = protocol ?: return
         requestMutex.withLock {
             val readings = ArrayList<Reading>()
@@ -433,7 +532,11 @@ class ScannerViewModel(
                 readings += reading
                 latest[pid.id] = reading
             }
-            if (readings.isEmpty()) return
+            if (readings.isEmpty()) {
+                notePollFailure()
+                return
+            }
+            failedPolls = 0
             val rpm = latest["rpm"]?.value
             val coolant = latest["coolant"]?.value
             val throttle = latest["throttle"]?.value ?: latest["engine_load"]?.value ?: 0.0
@@ -636,6 +739,7 @@ class ScannerViewModel(
             (dtcs.map { it.code }.sorted().joinToString("|").ifEmpty { "NODTC" })
 
     override fun onCleared() {
+        cancelReconnect()
         stopPolling()
         endTrip()
         stopBleScan()
