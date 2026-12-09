@@ -161,9 +161,17 @@ class ScannerViewModel(
         com.sebialex.agent.data.obd.FaultWatcher.clear()
         val profile = _state.value.profile ?: activeProfile() ?: return
         val summary = tripRecorder.end(tripConfig(profile)) ?: return
-        runCatching { tripDb.insertTrip(summary) }
+        // The insert (trip + per-minute series rows + prune to 200) goes to IO: it fired exactly
+        // on disconnect, and a main-thread SQLite write there stalled the UI while the user was
+        // scrolling the fresh journal. The in-memory summary drives the UI immediately.
+        ioScope.launch { runCatching { tripDb.insertTrip(summary) } }
         _state.value = _state.value.copy(tripRecording = false, tripLive = null, lastTrip = summary)
     }
+
+    /** Fire-and-forget IO scope for disk writes; survives onCleared (viewModelScope does not). */
+    private val ioScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+    )
 
     /** Fuel constants follow the fuel type; displacement parsed from the engine name for the MAP fallback. */
     private fun tripConfig(profile: ObdProfile): TripRecorder.Config = TripRecorder.Config(
@@ -176,8 +184,11 @@ class ScannerViewModel(
     // "1.4 8V MPI", "0.9 TCe", "2.0 TDI" -> 1.4 / 0.9 / 2.0 litres
         Regex("[0-9]\\.[0-9]").find(profile.engineName)?.value?.toDoubleOrNull()
 
-    /** Trips for the journal list (newest first). */
-    fun recentTrips(): List<TripRecorder.TripSummary> = runCatching { tripDb.recentTrips(30) }.getOrDefault(emptyList())
+    /** Trips for the journal list (newest first); SQLite stays off the main thread. */
+    suspend fun recentTrips(): List<TripRecorder.TripSummary> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { tripDb.recentTrips(30) }.getOrDefault(emptyList())
+        }
 
     fun deleteTrip(id: Long) = runCatching { tripDb.deleteTrip(id) }
 
