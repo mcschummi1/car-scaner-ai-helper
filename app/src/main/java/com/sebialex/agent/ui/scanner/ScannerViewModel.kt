@@ -400,7 +400,7 @@ class ScannerViewModel(
         val base = tune.pollIntervalMs
         val rpm = latest["rpm"]?.value
         val moving = (_state.value.gpsSpeedKmh ?: 0.0) > 3.0 ||
-            (!rpm.isNaN() && !lastPollRpm.isNaN() && kotlin.math.abs(rpm - lastPollRpm) > 120.0)
+            (rpm != null && !lastPollRpm.isNaN() && kotlin.math.abs(rpm - lastPollRpm) > 120.0)
         lastPollRpm = rpm ?: lastPollRpm
         val activity = if (moving) {
             calmPolls = 0
