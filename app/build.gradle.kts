@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "com.sebialex.agent"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         // Own identity, distinct from the upstream Agent app (com.sebialex.agent), so both can
