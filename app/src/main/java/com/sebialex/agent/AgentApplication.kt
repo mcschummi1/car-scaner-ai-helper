@@ -66,6 +66,13 @@ class SessionRuntime(
 /** Manual dependency container. */
 class AppContainer(private val app: Application) {
     val appContext: Application get() = app
+
+    init {
+        // Standalone GPS for the agent's car tools: lets car_location get a fix even when the
+        // Scanner tab is closed (the Scanner only feeds CarBridge.lastFix while it is open).
+        com.sebialex.agent.data.obd.StandaloneGps.init(app)
+    }
+
     val settings = SecureSettings(app)
     /** Keeps the process in the foreground (service + notification) while any agent run is active. */
     val runKeeper = com.sebialex.agent.data.background.RunKeeper(app)

@@ -1052,7 +1052,7 @@ class OpenRouterBrain(
             "list_files, search_files, move_file, copy_file, delete_file, file_info, zip_files, unzip_file, download_file, " +
             "http_request, device_info, car_data (latest OBD2 scan: readings, anomalies, fault codes), " +
                 "car_live_data (watch live sensors for 5-120 s and report trends), car_trips (recorded trips with fuel/road mix/smoothness), " +
-                "car_location (GPS fix), car_weather (conditions + forecast for the car's position), " +
+                "car_location (GPS fix - works standalone, even with the scanner closed), car_weather (conditions + forecast for the car's position), " +
                 "car_codes (live fault codes + freeze frame), car_vin (identify the exact car), torque_specs (tightening torques), " +
                 "car_watch (unlimited live watch: OBD+GPS+weather merged, start/status/stop, CSV on stop), " +
                 "check_tools, attach_files, " +
@@ -1401,8 +1401,9 @@ class OpenRouterBrain(
                 ),
                 typedFn(
                     "car_location", "The car's (phone's) current GPS fix: latitude, longitude, accuracy, speed, heading, altitude, age. " +
-                        "Use it to tie a reading or a fault to a place, or before asking for the weather. Fails while no GPS fix exists " +
-                        "(the Scanner tab is closed or location permission is missing).",
+                        "Use it to tie a reading or a fault to a place, or before asking for the weather. Works on its own even when " +
+                        "the Scanner tab is closed (it requests a fresh fix from the phone's GPS); only location permission or no sky " +
+                        "view can make it fail.",
                 ),
                 typedFn(
                     "car_weather", "Current weather + a short forecast for a coordinate (defaults to the car's last GPS fix). " +
