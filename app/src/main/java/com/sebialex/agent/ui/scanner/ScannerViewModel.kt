@@ -94,8 +94,8 @@ class ScannerViewModel(
     private val _state = MutableStateFlow(ScannerUiState())
     val state: StateFlow<ScannerUiState> = _state.asStateFlow()
 
-    private var transport: Elm327Transport? = null
-    private var protocol: Elm327Protocol? = null
+    @Volatile private var transport: Elm327Transport? = null
+    @Volatile private var protocol: Elm327Protocol? = null
     private val analyzer = DiagnosticAnalyzer()
     private val requestMutex = Mutex()
     private var pollJob: Job? = null
@@ -110,7 +110,7 @@ class ScannerViewModel(
 
     // ---- GPS speed (second speed source; wheelspin detector needs the delta)
     @Volatile
-    private var gpsSpeedKmh: Double? = null
+    @Volatile private var gpsSpeedKmh: Double? = null
     private var gpsListener: LocationListener? = null
 
     private fun hasLocationPermission(): Boolean =
@@ -367,13 +367,21 @@ class ScannerViewModel(
         val profile = _state.value.profile ?: activeProfile() ?: return
         if (pollJob?.isActive == true) return
         _state.value = _state.value.copy(polling = true)
-        pollJob = viewModelScope.launch {
+        // The poll loop runs on its own background-priority thread: the BLE/decode work is real
+        // CPU work, and marking it background lets the scheduler keep it on the efficiency cores
+        // while the AI's threads own the performance cores (EAS places by priority). The thread
+        // is dedicated, so the priority sticks and shared state stays single-writer.
+        pollJob = viewModelScope.launch(pollDispatcher) {
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
             while (true) {
                 pollOnce(profile)
                 delay(nextPollDelayMs())
             }
         }
     }
+
+    /** Dedicated poll thread; closed in [onCleared]. */
+    private val pollDispatcher = kotlinx.coroutines.newSingleThreadContext("obd-poll")
 
     private var lastPollRpm = Double.NaN
     private var calmPolls = 0
@@ -633,6 +641,7 @@ class ScannerViewModel(
         endTrip()
         stopBleScan()
         transport?.disconnect()
+        pollDispatcher.close()
         super.onCleared()
     }
 
