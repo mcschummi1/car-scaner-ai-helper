@@ -52,6 +52,34 @@ object DeviceTuner {
             .edit().putString(KEY_PRESET, preset.name).apply()
     }
 
+    private var thermalCheckedMs = 0L
+    private var thermalCached = 1f
+
+    /**
+     * Multiplier for the scanner's poll delay when the phone nears thermal throttling: Exynos
+     * flagships (S24's 2400, S22's 2200) throttle hard under sustained Bluetooth + screen + AI
+     * load, and a throttled device drops BLE packets and janks. Slowing the poll instead of
+     * hammering keeps sessions alive. 1.0 = normal, up to 3.0 when already at the limit.
+     * Uses PowerManager.getThermalHeadroom (API 31+, both presets are well above), cached 10 s
+     * because it is a binder call; devices that do not report it get no backoff.
+     */
+    fun thermalBackoff(context: Context): Float {
+        if (Build.VERSION.SDK_INT < 31) return 1f
+        val now = System.currentTimeMillis()
+        if (now - thermalCheckedMs < 10_000) return thermalCached
+        thermalCheckedMs = now
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        val headroom = pm?.let { runCatching { it.getThermalHeadroom(2) }.getOrNull() } ?: Float.NaN
+        thermalCached = when {
+            headroom.isNaN() || headroom < 0f -> 1f // unsupported: no backoff, never slow down on guesses
+            headroom <= 0.1f -> 3f // at the throttling edge right now
+            headroom <= 0.5f -> 2f // heating up
+            headroom <= 1.5f -> 1.5f
+            else -> 1f
+        }
+        return thermalCached
+    }
+
     data class Tune(
         val pollIntervalMs: Long,
         val historySamples: Int,

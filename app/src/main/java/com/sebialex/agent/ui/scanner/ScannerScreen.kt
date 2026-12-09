@@ -245,7 +245,15 @@ fun ScannerScreen(
 
 @Composable
 private fun TripJournal(vm: ScannerViewModel, refreshKey: Any?) {
-    val trips = remember(refreshKey) { vm.recentTrips() }
+    // The journal is a SQLite read; loading it off the main thread (produceState) so a refresh
+    // never stalls a scroll mid-fling. The snapshot already lives in memory (tripRecorder),
+    // so a momentary empty list only delays the card, never the touch response.
+    val trips = androidx.compose.runtime.produceState(
+        initialValue = emptyList<com.sebialex.agent.obd.diag.TripRecorder.TripSummary>(),
+        key1 = refreshKey,
+    ) {
+        value = runCatching { vm.recentTrips() }.getOrDefault(emptyList())
+    }.value
     if (trips.isEmpty()) return
     SectionCard {
         Text("Trip journal", style = MaterialTheme.typography.labelLarge, color = Palette.TextPrimary)

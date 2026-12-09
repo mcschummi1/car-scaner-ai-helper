@@ -146,6 +146,7 @@ class TripRecorder(
     private var maxRpmSeen = 0.0
     private var wasAtLimiter = false
 
+    @Synchronized
     fun start(vehicle: String, profileId: String) {
         this.vehicle = vehicle
         this.profileId = profileId
@@ -153,6 +154,7 @@ class TripRecorder(
         lastSampleMs = 0
     }
 
+    @Synchronized
     fun onSample(s: Sample, config: Config) {
         if (startedAtMs == 0L) return
         val dtS = if (lastSampleMs == 0L) 1.0 else (s.timeMs - lastSampleMs) / 1000.0
@@ -267,12 +269,14 @@ class TripRecorder(
     private var lastIdleRpm = 800.0
 
     /** Live banner text while recording ("recording - 12.4 km, 0.8 L"), null before data. */
+    @Synchronized
     fun liveLine(): String? {
         if (startedAtMs == 0L || totalSamples == 0) return null
         return "recording - ${fmt(obdDistanceKm)} km, ${fmt((warmFuelG + coldFuelG) / 1000.0)} L"
     }
 
     /** Ends the trip and returns the summary (null when there was essentially nothing recorded). */
+    @Synchronized
     fun end(config: Config): TripSummary? {
         if (totalSamples < MIN_SAMPLES) return null
         val endedAt = clock()
@@ -349,6 +353,7 @@ class TripRecorder(
         )
     }
 
+    @Synchronized
     fun reset() {
         startedAtMs = 0; lastSampleMs = 0; vehicle = ""; profileId = ""
         obdDistanceKm = 0.0; gpsDistanceKm = 0.0; gpsSamples = 0

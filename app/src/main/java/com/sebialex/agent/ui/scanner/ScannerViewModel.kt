@@ -94,8 +94,8 @@ class ScannerViewModel(
     private val _state = MutableStateFlow(ScannerUiState())
     val state: StateFlow<ScannerUiState> = _state.asStateFlow()
 
-    private var transport: Elm327Transport? = null
-    private var protocol: Elm327Protocol? = null
+    @Volatile private var transport: Elm327Transport? = null
+    @Volatile private var protocol: Elm327Protocol? = null
     private val analyzer = DiagnosticAnalyzer()
     private val requestMutex = Mutex()
     private var pollJob: Job? = null
@@ -109,8 +109,7 @@ class ScannerViewModel(
     private var lastTripSampleMs = 0L
 
     // ---- GPS speed (second speed source; wheelspin detector needs the delta)
-    @Volatile
-    private var gpsSpeedKmh: Double? = null
+    @Volatile private var gpsSpeedKmh: Double? = null
     private var gpsListener: LocationListener? = null
 
     private fun hasLocationPermission(): Boolean =
@@ -161,9 +160,17 @@ class ScannerViewModel(
         com.sebialex.agent.data.obd.FaultWatcher.clear()
         val profile = _state.value.profile ?: activeProfile() ?: return
         val summary = tripRecorder.end(tripConfig(profile)) ?: return
-        runCatching { tripDb.insertTrip(summary) }
+        // The insert (trip + per-minute series rows + prune to 200) goes to IO: it fired exactly
+        // on disconnect, and a main-thread SQLite write there stalled the UI while the user was
+        // scrolling the fresh journal. The in-memory summary drives the UI immediately.
+        ioScope.launch { runCatching { tripDb.insertTrip(summary) } }
         _state.value = _state.value.copy(tripRecording = false, tripLive = null, lastTrip = summary)
     }
+
+    /** Fire-and-forget IO scope for disk writes; survives onCleared (viewModelScope does not). */
+    private val ioScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+    )
 
     /** Fuel constants follow the fuel type; displacement parsed from the engine name for the MAP fallback. */
     private fun tripConfig(profile: ObdProfile): TripRecorder.Config = TripRecorder.Config(
@@ -176,8 +183,11 @@ class ScannerViewModel(
     // "1.4 8V MPI", "0.9 TCe", "2.0 TDI" -> 1.4 / 0.9 / 2.0 litres
         Regex("[0-9]\\.[0-9]").find(profile.engineName)?.value?.toDoubleOrNull()
 
-    /** Trips for the journal list (newest first). */
-    fun recentTrips(): List<TripRecorder.TripSummary> = runCatching { tripDb.recentTrips(30) }.getOrDefault(emptyList())
+    /** Trips for the journal list (newest first); SQLite stays off the main thread. */
+    suspend fun recentTrips(): List<TripRecorder.TripSummary> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { tripDb.recentTrips(30) }.getOrDefault(emptyList())
+        }
 
     fun deleteTrip(id: Long) = runCatching { tripDb.deleteTrip(id) }
 
@@ -356,12 +366,54 @@ class ScannerViewModel(
         val profile = _state.value.profile ?: activeProfile() ?: return
         if (pollJob?.isActive == true) return
         _state.value = _state.value.copy(polling = true)
-        pollJob = viewModelScope.launch {
+        // The poll loop runs on its own background-priority thread: the BLE/decode work is real
+        // CPU work, and marking it background lets the scheduler keep it on the efficiency cores
+        // while the AI's threads own the performance cores (EAS places by priority). The thread
+        // is dedicated, so the priority sticks and shared state stays single-writer.
+        pollJob = viewModelScope.launch(pollDispatcher) {
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
             while (true) {
                 pollOnce(profile)
-                delay(tune.pollIntervalMs)
+                delay(nextPollDelayMs())
             }
         }
+    }
+
+    /** Dedicated poll thread; closed in [onCleared]. */
+    private val pollDispatcher = kotlinx.coroutines.newSingleThreadContext("obd-poll")
+
+    private var lastPollRpm = Double.NaN
+    private var calmPolls = 0
+    private var thermalMs = 0L
+    private var thermalFactor = 1f
+
+    /**
+     * Adaptive poll delay. The device preset's interval ([Tune.pollIntervalMs], 250 ms on the
+     * S24/S22 presets) is used only while it matters: the car is moving or the RPM is swinging.
+     * Parked at a stable idle the delay relaxes up to 3x - less BLE traffic, less heat, same
+     * insight (the data hub throttles to 1 Hz inside anyway). On top sits a thermal backoff for
+     * phones near throttling (Exynos flagships run hot), so a hot device slows down instead of
+     * dropping packets or timing out. Thermal is re-read at most every 10 s (binder call).
+     */
+    private fun nextPollDelayMs(): Long {
+        val base = tune.pollIntervalMs
+        val rpm = latest["rpm"]?.value
+        val moving = (_state.value.gpsSpeedKmh ?: 0.0) > 3.0 ||
+            (rpm != null && !lastPollRpm.isNaN() && kotlin.math.abs(rpm - lastPollRpm) > 120.0)
+        lastPollRpm = rpm ?: lastPollRpm
+        val activity = if (moving) {
+            calmPolls = 0
+            1.0
+        } else {
+            calmPolls = (calmPolls + 1).coerceAtMost(4)
+            1.0 + calmPolls * 0.5 // 1.5x .. 3.0x while calm
+        }
+        val now = System.currentTimeMillis()
+        if (now - thermalMs > 10_000) {
+            thermalMs = now
+            thermalFactor = com.sebialex.agent.data.device.DeviceTuner.thermalBackoff(context.applicationContext)
+        }
+        return (base * activity * thermalFactor).toLong().coerceAtLeast(base)
     }
 
     fun stopPolling() {
@@ -588,6 +640,7 @@ class ScannerViewModel(
         endTrip()
         stopBleScan()
         transport?.disconnect()
+        pollDispatcher.close()
         super.onCleared()
     }
 

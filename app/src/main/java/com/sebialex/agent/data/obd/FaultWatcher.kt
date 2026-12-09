@@ -25,7 +25,10 @@ object FaultWatcher {
     /** Findings already notified since the last clear, so a persistent red doesn't spam. */
     private val notified = LinkedHashSet<String>()
 
-    /** New findings worth notifying about; empty when everything is already known. */
+    /** New findings worth notifying about; empty when everything is already known.
+     *  Synchronized: the poll loop runs on its own thread, clear() comes from disconnect on the
+     *  main thread. */
+    @Synchronized
     fun onFindings(criticalMessages: List<String>, dtcCodes: List<String>): List<String> {
         val findings = criticalMessages.map { "CRITICAL: $it" } + dtcCodes.map { "Fault code $it stored" }
         val fresh = findings.filter { it !in notified }
@@ -34,6 +37,7 @@ object FaultWatcher {
     }
 
     /** Called on disconnect: the car session ended, so dedup memory resets. */
+    @Synchronized
     fun clear() = notified.clear()
 
     fun notify(context: Context, vehicle: String, findings: List<String>) {

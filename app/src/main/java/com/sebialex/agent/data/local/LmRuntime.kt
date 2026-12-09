@@ -36,11 +36,31 @@ internal fun activationDataType(id: String): ActivationDataType? = when (id) {
 }
 
 /**
- * The CPU thread cap for engine loads: half the cores, clamped, so the native loader and a CPU
- * decode never grab every core and starve the UI (the phone lagging during a 2B load). Only the
- * CPU backend is capped — the GPU offloads on its own and needs no threads from the app.
+ * The CPU thread cap for engine loads. Prefers the performance cores: reads each core's max
+ * frequency from the kernel and threads the decode across the fast cluster(s) only, so the
+ * efficiency cores stay free for the UI and every AI thread runs on a fast core. On a deca-core
+ * flagship (S24's Exynos 2400) that is 6 fast threads instead of the old half-of-all-cores 5
+ * that mixed in slow cores; an octa-core gets its 4 big cores. Falls back to three quarters of
+ * the cores when the kernel does not expose per-core frequencies. Clamped so tiny and huge
+ * phones stay sane. Only the CPU backend is capped — the GPU offloads on its own.
  */
-internal fun cpuThreadCap(cores: Int): Int = (cores / 2).coerceIn(2, 6)
+internal fun cpuThreadCap(cores: Int): Int {
+    val fast = performanceCoreCount()
+    return (if (fast >= 2) fast else cores * 3 / 4).coerceIn(2, 8)
+}
+
+/** Cores whose max frequency is at least 75% of the fastest core's (the big + mid clusters). */
+internal fun performanceCoreCount(): Int = runCatching {
+    val n = Runtime.getRuntime().availableProcessors()
+    val freqs = (0 until n).mapNotNull { i ->
+        runCatching {
+            java.io.File("/sys/devices/system/cpu/cpu$i/cpufreq/cpuinfo_max_freq")
+                .readText().trim().toIntOrNull()
+        }.getOrNull()
+    }
+    val max = freqs.maxOrNull() ?: return 0
+    freqs.count { it >= max * 3 / 4 }
+}.getOrDefault(0)
 
 /**
  * The fakeable boundary to LiteRT-LM. Everything that touches the native runtime — opening an
