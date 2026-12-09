@@ -531,8 +531,12 @@ class ToolExecutor(
                     )
                 } else {
                     val recent = store.recent(30)
-                    val pauseNote = if (store.paused) "\n(PAUSED - engine off, RPM under 300; rows resume automatically when it starts)" else ""
-                    ToolResult(call.callId, true, watchSummary(store.all(), live = true) + pauseNote + "\n\nLast samples:\n" +
+                    val stateNote = when {
+                        store.paused -> "\n(PAUSED - engine off for over 5 minutes; rows resume automatically when it restarts. GPS and weather tools keep working.)"
+                        store.engineOff -> "\n(ENGINE OFF - rows continue and carry engine_off=true; GPS keeps updating. Rows pause after 5 minutes of engine off.)"
+                        else -> ""
+                    }
+                    ToolResult(call.callId, true, watchSummary(store.all(), live = true) + stateNote + "\n\nLast samples:\n" +
                         recent.joinToString("\n") { watchRowLine(it) })
                 }
             }
@@ -562,14 +566,15 @@ class ToolExecutor(
         val vals = r.values.entries.joinToString(" ") { (k, v) -> "$k=${v?.let { "%.1f".format(it) } ?: "-"}" }
         val gps = r.gpsSpeedKmh?.let { " gps=${"%.1f".format(it)}" } ?: ""
         val pos = if (r.latitude != null && r.longitude != null) " @${"%.4f".format(r.latitude)},${"%.4f".format(r.longitude)}" else ""
-        return "${r.timeMs / 1000}: $vals$gps$pos"
+        val off = if (r.engineOff) " [ENGINE OFF]" else ""
+        return "${r.timeMs / 1000}: $vals$gps$pos$off"
     }
 
-    /** The full window as CSV (header + one row per sample). */
+    /** The full window as CSV (header + one row per sample; engine_off flags the ignition-off stretches). */
     private fun watchCsv(rows: List<com.sebialex.agent.data.obd.CarWatchStore.Row>): String {
         val keys = rows.flatMap { it.values.keys }.distinct()
         val sb = StringBuilder()
-        sb.append("time_iso,gps_speed_kmh,lat,lon")
+        sb.append("time_iso,gps_speed_kmh,lat,lon,engine_off")
         keys.forEach { sb.append(",$it") }
         sb.append('\n')
         val iso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
@@ -581,6 +586,8 @@ class ToolExecutor(
                 .append(r.latitude?.let { "%.5f".format(it) } ?: "")
                 .append(',')
                 .append(r.longitude?.let { "%.5f".format(it) } ?: "")
+                .append(',')
+                .append(if (r.engineOff) "1" else "0")
             for (k in keys) {
                 sb.append(',').append(r.values[k]?.let { "%.2f".format(it) } ?: "")
             }

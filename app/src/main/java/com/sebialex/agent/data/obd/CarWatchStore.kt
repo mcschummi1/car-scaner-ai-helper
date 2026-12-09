@@ -20,6 +20,8 @@ object CarWatchStore {
         val gpsSpeedKmh: Double?,
         val latitude: Double?,
         val longitude: Double?,
+        /** True when the engine was off (RPM < 300) at this moment; GPS columns stay live. */
+        val engineOff: Boolean = false,
     )
 
     @Volatile
@@ -34,7 +36,15 @@ object CarWatchStore {
     @Volatile
     var weatherNote: String? = null
 
-    /** True while the engine is off (RPM < 300): rows pause, the watch itself stays armed. */
+    /** True while the engine is off (RPM < 300): rows carry the flag, GPS keeps flowing. */
+    @Volatile
+    var engineOff: Boolean = false
+
+    /** When the engine-off stretch began (epoch ms); drives the 5-minute full pause. */
+    @Volatile
+    var engineOffSinceMs: Long = 0L
+
+    /** True only after 5 continuous minutes of engine off: rows pause entirely. */
     @Volatile
     var paused: Boolean = false
 

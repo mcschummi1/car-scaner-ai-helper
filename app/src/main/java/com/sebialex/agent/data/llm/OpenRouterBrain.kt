@@ -1430,8 +1430,9 @@ class OpenRouterBrain(
                 typedFn(
                     "car_watch", "Watch the car live for an unlimited time while driving: merges OBD readings (rpm, speed, " +
                         "coolant, MAP, MAF, trims, throttle) with GPS speed and position, one row per second, plus the weather " +
-                        "snapshot at start. Rows pause automatically when the engine is off (RPM under 300) and resume by " +
-                        "themselves. action=\"start\" begins (runs until you stop it), action=\"status\" shows the live table " +
+                        "snapshot at start. When the engine is off (RPM under 300) rows keep flowing with engine_off=true and " +
+                        "GPS stays live; rows only pause after 5 continuous minutes of engine off, and resume by themselves. " +
+                        "action=\"start\" begins (runs until you stop it), action=\"status\" shows the live table " +
                         "and per-sensor stats so far, action=\"stop\" ends it and writes the whole window to a workspace " +
                         "CSV you can analyze with python. Needs the Scanner connected.",
                     Param("action", "string", "\"start\", \"status\" (default) or \"stop\"", required = false),

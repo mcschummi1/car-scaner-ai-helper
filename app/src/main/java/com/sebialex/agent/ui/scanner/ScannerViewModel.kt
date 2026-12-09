@@ -583,8 +583,10 @@ class ScannerViewModel(
             )
 
             // car_watch: while a watch runs, append the merged OBD+GPS row at ~1 Hz.
-            // Paused while the engine is off (RPM < 300): the CSV keeps only real driving,
-            // and the timestamps of the gap show exactly when the ignition was off.
+            // Engine off (RPM < 300) does NOT pause anything: rows keep flowing (GPS and the
+            // position stay live) and carry an engine_off flag so the agent knows. Only after
+            // 5 continuous minutes of engine off do rows pause entirely (a parked car for the
+            // afternoon needs no rows); they resume by themselves when the engine restarts.
             val watchNow = System.currentTimeMillis()
             if (com.sebialex.agent.data.obd.CarWatchStore.recording && watchNow - lastWatchRowMs >= 1000) {
                 lastWatchRowMs = watchNow
@@ -593,8 +595,19 @@ class ScannerViewModel(
                     byId[id] ?: readings.firstOrNull { it.label.lowercase().contains(labelPart) }?.value
                 val watchRpm = byId["rpm"]
                 val engineOff = watchRpm != null && watchRpm < 300.0
-                com.sebialex.agent.data.obd.CarWatchStore.paused = engineOff
+                val watch = com.sebialex.agent.data.obd.CarWatchStore
                 if (!engineOff) {
+                    watch.engineOff = false
+                    watch.engineOffSinceMs = 0L
+                    watch.paused = false
+                } else {
+                    if (!watch.engineOff) {
+                        watch.engineOff = true
+                        watch.engineOffSinceMs = watchNow
+                    }
+                    watch.paused = watchNow - watch.engineOffSinceMs >= 300_000L
+                }
+                if (!watch.paused) {
                     com.sebialex.agent.data.obd.CarWatchStore.append(
                         com.sebialex.agent.data.obd.CarWatchStore.Row(
                             timeMs = watchNow,
@@ -611,6 +624,7 @@ class ScannerViewModel(
                             gpsSpeedKmh = gpsSpeedKmh,
                             latitude = com.sebialex.agent.data.obd.CarBridge.lastFix?.latitude,
                             longitude = com.sebialex.agent.data.obd.CarBridge.lastFix?.longitude,
+                            engineOff = engineOff,
                         ),
                     )
                 }
