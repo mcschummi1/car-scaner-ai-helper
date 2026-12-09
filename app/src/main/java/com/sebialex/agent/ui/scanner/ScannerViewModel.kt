@@ -109,7 +109,6 @@ class ScannerViewModel(
     private var lastTripSampleMs = 0L
 
     // ---- GPS speed (second speed source; wheelspin detector needs the delta)
-    @Volatile
     @Volatile private var gpsSpeedKmh: Double? = null
     private var gpsListener: LocationListener? = null
 
