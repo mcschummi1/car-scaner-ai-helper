@@ -67,10 +67,19 @@ class OpenRouterBrain(
     } catch (e: IOException) {
         // A model without image input rejects the whole request: answer once more without the
         // pictures, and the model is told it could not see them.
-        if (ctx.hasImages && BrainContext.isImageRejection(e.message)) request(ctx.withoutImages(), onReasoning) else throw e
+        if (ctx.hasImages && BrainContext.isImageRejection(e.message)) {
+            request(ctx.withoutImages(), onReasoning)
+        } else if (isPayloadTooLarge(e) && withTools) {
+            // Some gateways (Groq, for one) refuse oversized bodies with 413 before the model even
+            // sees them. Retry once with a much smaller payload: compact tool set, short history,
+            // trimmed tool outputs.
+            request(ctx, onReasoning, slim = true)
+        } else throw e
     }
 
-    private suspend fun request(ctx: BrainContext, onReasoning: (String) -> Unit): BrainDecision = withContext(Dispatchers.IO) {
+    private fun isPayloadTooLarge(e: IOException) = e.message?.startsWith("HTTP 413") == true
+
+    private suspend fun request(ctx: BrainContext, onReasoning: (String) -> Unit, slim: Boolean = false): BrainDecision = withContext(Dispatchers.IO) {
         // A metadata failure must never block the chat: send no reasoning fields in that case.
         val reasoning = try {
             reasoningFields()
@@ -81,9 +90,9 @@ class OpenRouterBrain(
         }
         val body = buildJsonObject {
             put("model", model)
-            put("messages", messages(ctx))
+            put("messages", messages(ctx, slim))
             if (withTools) {
-                put("tools", toolsFor(ctx))
+                put("tools", if (slim) toolsFor(ctx.memoryTool, compact = true, userMemory = ctx.userMemoryTool) else toolsFor(ctx))
                 if (openRouterExtras) {
                     put("tool_choice", "auto")
                     put("parallel_tool_calls", true)
@@ -151,11 +160,13 @@ class OpenRouterBrain(
         else -> ""
     }
 
-    /** OpenAI-style message list for this request. Also used (converted) by the native Ollama brain. */
-    internal fun messages(ctx: BrainContext): JsonArray = buildJsonArray {
+    /** OpenAI-style message list for this request. Also used (converted) by the native Ollama brain.
+     *  [slim] (the 413 retry) shortens everything that only adds context: fewer history turns and
+     *  much smaller tool outputs, so the request fits strict gateways. */
+    internal fun messages(ctx: BrainContext, slim: Boolean = false): JsonArray = buildJsonArray {
         add(buildJsonObject {
             put("role", "system")
-            put("content", systemPrompt(ctx))
+            put("content", systemPrompt(ctx, slim))
         })
         // Earlier turns of this conversation only. Each conversation has its own context.
         // An assistant message carries exactly the answer the user saw; what that answer did
@@ -176,10 +187,10 @@ class OpenRouterBrain(
                 else -> put("content", ctx.task)
             }
         })
-        ctx.observations.groupBy { it.batch }.toSortedMap().forEach { (batch, group) -> addBatch(group, ctx.thoughts[batch]) }
+        ctx.observations.groupBy { it.batch }.toSortedMap().forEach { (batch, group) -> addBatch(group, ctx.thoughts[batch], slim) }
     }
 
-    private fun kotlinx.serialization.json.JsonArrayBuilder.addBatch(group: List<Observation>, thought: Thought?) {
+    private fun kotlinx.serialization.json.JsonArrayBuilder.addBatch(group: List<Observation>, thought: Thought?, slim: Boolean = false) {
         add(buildJsonObject {
             put("role", "assistant")
             put("content", "")
@@ -209,7 +220,7 @@ class OpenRouterBrain(
                 put("tool_call_id", o.call.callId)
                 val body = o.result.output.ifEmpty { if (o.result.ok) "(no output)" else "(failed with no output)" }
                 val code = o.result.exitCode?.let { "exit code $it\n" }.orEmpty()
-                put("content", (if (o.result.ok) "" else "ERROR: ") + code + body.take(MAX_TOOL_OUTPUT))
+                put("content", (if (o.result.ok) "" else "ERROR: ") + code + body.take(if (slim) SLIM_TOOL_OUTPUT else MAX_TOOL_OUTPUT))
             })
         }
         // Tool messages carry text only, so pictures from view_image follow as one user message.
@@ -232,19 +243,20 @@ class OpenRouterBrain(
     }
 
     /** The earlier turns replayed to the model. */
-    private fun replayed(ctx: BrainContext): List<com.sebialex.agent.domain.model.Turn> =
-        ctx.history.filter { it.complete || it.role == Role.USER }.takeLast(MAX_HISTORY_TURNS)
+    private fun replayed(ctx: BrainContext, slim: Boolean = false): List<com.sebialex.agent.domain.model.Turn> =
+        ctx.history.filter { it.complete || it.role == Role.USER }
+            .takeLast(if (slim) SLIM_HISTORY_TURNS else MAX_HISTORY_TURNS)
 
-    private fun systemPrompt(ctx: BrainContext): String {
+    private fun systemPrompt(ctx: BrainContext, slim: Boolean = false): String {
         val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-        val files = ctx.workspaceFiles.take(200)
+        val files = ctx.workspaceFiles.take(if (slim) 40 else 200)
         val noTools = if (withTools) "" else "\nTools are not available with this model: answer directly, do not claim to run anything, " +
             "and do not write tool calls or tool-call JSON ({\"action\": ...}) into your answer.\n"
         val memory = if (ctx.memoryTool && withTools) "\n" + MEMORY_PROMPT else ""
         val aboutUser = if (ctx.userMemoryTool && withTools) "\n" + USER_MEMORY_PROMPT else ""
         val todos = if (ctx.todos.isEmpty() || !withTools) "" else
             "\nThis conversation's todo list (todo tool):\n" + com.sebialex.agent.domain.agent.Todos.render(ctx.todos) + "\n"
-        val record = com.sebialex.agent.domain.agent.TurnRecord.context(replayed(ctx))
+        val record = com.sebialex.agent.domain.agent.TurnRecord.context(replayed(ctx, slim))
         // The model converges better when it knows how much room is left.
         val budget = if (withTools && ctx.stepBudget > 0) {
             "\nStep budget: ${ctx.stepsUsed} of ${ctx.stepBudget} tool calls used this turn.\n"
@@ -454,7 +466,18 @@ class OpenRouterBrain(
         val detail = runCatching {
             ((json.parseToJsonElement(text).jsonObject["error"] as? JsonObject)?.get("message") as? JsonPrimitive)?.content
         }.getOrNull()
-        return IOException("HTTP $code" + if (!detail.isNullOrBlank()) ": $detail" else "")
+        // Plain-language hints: these codes repeat per provider and otherwise look like the app is broken.
+        val hint = when (code) {
+            401 -> " - the API key was rejected; check it in Settings > Models"
+            402 -> " - this account has no credit left: add billing or free credit at the provider's console, or pick another provider"
+            403 -> " - the key is not allowed to use this model (wrong key scope, model not enabled for the account, or blocked)"
+            404 -> " - the model id does not exist on this provider; pick a model again in the + sheet"
+            413 -> " - the request was too large for this provider"
+            429 -> " - rate limit hit; wait a moment and try again"
+            else -> ""
+        }
+        val base = "HTTP $code$hint"
+        return IOException(base + if (!detail.isNullOrBlank()) ": $detail" else "")
     }
 
     companion object {
@@ -757,6 +780,10 @@ class OpenRouterBrain(
 
         private const val MAX_HISTORY_TURNS = 24
         private const val MAX_TOOL_OUTPUT = 16_000
+
+        /** The 413 retry's much smaller footprint: the request must fit strict gateways. */
+        private const val SLIM_HISTORY_TURNS = 6
+        private const val SLIM_TOOL_OUTPUT = 4_000
 
         /** The agent instructions for cloud models (OpenRouter, Ollama Cloud, custom providers). */
         internal val SYSTEM_PROMPT = """
