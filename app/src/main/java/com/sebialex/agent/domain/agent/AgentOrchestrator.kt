@@ -13,6 +13,7 @@ import com.sebialex.agent.domain.model.Turn
 import com.sebialex.agent.domain.permission.PermissionDecision
 import com.sebialex.agent.domain.permission.PermissionPolicy
 import com.sebialex.agent.domain.tools.ToolExecutor
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -56,6 +57,9 @@ data class ApprovalRequest(val stepId: String, val summary: String, val reason: 
 interface ApprovalGate {
     suspend fun request(request: ApprovalRequest): Boolean
 }
+
+/** One pre-approved call of a batch, started at once with its batch-mates and joined in call order. */
+private class ParallelRun(val call: ToolCall, val step: Step, val deferred: Deferred<ToolResult>)
 
 /** Persists the raw audit trail of every tool call. */
 fun interface AuditSink {
@@ -254,6 +258,39 @@ class AgentOrchestrator(
                                 ) else runSubagent(this@channelFlow, call, task, history, control)
                             }
                         }
+                        // Pre-approved tools (the policy already allows them) run together: most
+                        // batches are independent lookups (reads, searches, car data), and doing
+                        // them one-by-one made a batch of N calls take the sum of its parts.
+                        // Every result is joined and recorded in call order below, so steps, audit
+                        // entries and observations come out exactly as if the batch ran in line.
+                        val parallel = mutableListOf<ParallelRun>()
+                        // The per-call tail is shared by the parallel join and the sequential
+                        // (risky, user-approved) path, so both record identically.
+                        suspend fun finish(call: ToolCall, step: Step, result: ToolResult) {
+                            val finished = step.copy(
+                                status = if (result.ok) StepStatus.DONE else StepStatus.FAILED,
+                                output = result.output,
+                                exitCode = result.exitCode,
+                                finishedAt = now(),
+                                url = result.sources.firstOrNull()?.url ?: step.url,
+                                path = result.savedPath ?: result.attachment?.path ?: step.path,
+                                hits = result.searchHits,
+                            )
+                            send(AgentEvent.StepUpdated(finished)); audit.record(finished)
+                            // Attachment pills under the answer come from attach_files only: a tool that
+                            // merely wrote or changed a file is already described by its step row, and
+                            // showing it as "attached" made every update look like an attachment.
+                            if (call is ToolCall.AttachFiles) result.attachment?.let { a ->
+                                val prior = attachments[a.path]
+                                attachments[a.path] = if (prior?.baseSnapshot != null) a.copy(baseSnapshot = prior.baseSnapshot) else a
+                            }
+                            // Artifacts come from a real attach_files call only: no other tool attaches by side effect.
+                            if (call is ToolCall.AttachFiles) result.artifacts.forEach { a -> artifacts.remove(a.path); artifacts[a.path] = a }
+                            if (call is ToolCall.PreviewWebapp && result.ok) result.preview?.let { send(AgentEvent.PreviewReady(it)) }
+                            // Only pages that were actually fetched and read become website sources.
+                            if (result.ok) result.sources.forEach { sources.putIfAbsent(it.url, it) }
+                            observations += Observation(call, result, batch)
+                        }
                         for (requested in decision.calls) {
                             executed++
                             if (requested is ToolCall.SpawnSubagent) continue
@@ -326,7 +363,18 @@ class AgentOrchestrator(
                             }
                             var autoRisk: String? = null
                             val allowed = when (val d = policy.evaluate(call)) {
-                                PermissionDecision.Allow -> true
+                                // The step card is sent here so the rows keep call order, but the
+                                // call itself is only joined below: it runs beside its batch-mates.
+                                PermissionDecision.Allow -> {
+                                    val s = stepFor(call)
+                                    send(AgentEvent.StepAdded(s))
+                                    parallel += ParallelRun(call, s, async {
+                                        tools.execute(call).let { r ->
+                                            if (attachNotes.isEmpty()) r else r.copy(output = r.output + "\n" + attachNotes.joinToString("\n"))
+                                        }
+                                    })
+                                    continue
+                                }
                                 is PermissionDecision.Deny -> {
                                     val s = permissionStep(d.summary, d.reason.label).copy(
                                         status = StepStatus.FAILED, output = "blocked by policy: ${d.reason.label}", finishedAt = now(),
@@ -367,37 +415,20 @@ class AgentOrchestrator(
                                 observations += Observation(call, ToolResult(call.callId, false, "Permission denied. Do not retry this action."), batch)
                                 continue
                             }
+                            // Only risky tools reach here (auto-approved or approved by the user):
+                            // they run one-by-one, so each approval card is answered before the
+                            // next one is asked. Pre-approved calls already went parallel above.
                             val step = stepFor(call).let { s ->
                                 if (autoRisk != null) s.copy(autoApproved = true, risk = autoRisk) else s
                             }
                             send(AgentEvent.StepAdded(step))
-                            val result = tools.execute(call).let { r ->
+                            finish(call, step, tools.execute(call).let { r ->
                                 if (attachNotes.isEmpty()) r else r.copy(output = r.output + "\n" + attachNotes.joinToString("\n"))
-                            }
-                            val finished = step.copy(
-                                status = if (result.ok) StepStatus.DONE else StepStatus.FAILED,
-                                output = result.output,
-                                exitCode = result.exitCode,
-                                finishedAt = now(),
-                                url = result.sources.firstOrNull()?.url ?: step.url,
-                                path = result.savedPath ?: result.attachment?.path ?: step.path,
-                                hits = result.searchHits,
-                            )
-                            send(AgentEvent.StepUpdated(finished)); audit.record(finished)
-                            // Attachment pills under the answer come from attach_files only: a tool that
-                            // merely wrote or changed a file is already described by its step row, and
-                            // showing it as "attached" made every update look like an attachment.
-                            if (call is ToolCall.AttachFiles) result.attachment?.let { a ->
-                                val prior = attachments[a.path]
-                                attachments[a.path] = if (prior?.baseSnapshot != null) a.copy(baseSnapshot = prior.baseSnapshot) else a
-                            }
-                            // Artifacts come from a real attach_files call only: no other tool attaches by side effect.
-                            if (call is ToolCall.AttachFiles) result.artifacts.forEach { a -> artifacts.remove(a.path); artifacts[a.path] = a }
-                            if (call is ToolCall.PreviewWebapp && result.ok) result.preview?.let { send(AgentEvent.PreviewReady(it)) }
-                            // Only pages that were actually fetched and read become website sources.
-                            if (result.ok) result.sources.forEach { sources.putIfAbsent(it.url, it) }
-                            observations += Observation(call, result, batch)
+                            })
                         }
+                        // Join the parallel calls in call order: the audit trail and the
+                        // observations keep exactly the order the brain asked for.
+                        for (run in parallel) finish(run.call, run.step, run.deferred.await())
                         for ((call, report) in children) observations += Observation(call, report.await(), batch)
                         // The user sent a follow-up while this batch ran: hand over to it now,
                         // at this step boundary, instead of finishing the whole old task first.
