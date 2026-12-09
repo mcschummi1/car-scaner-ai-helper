@@ -438,7 +438,7 @@ class ToolExecutor(
         }
         val text = weatherText(lat, lon, call.hours.coerceIn(1, 24))
             ?: return ToolResult(call.callId, false, "Weather request failed (open-meteo may be unreachable).")
-        ToolResult(call.callId, true, text)
+        return ToolResult(call.callId, true, text)
     }
 
     /** Open-Meteo current + hourly forecast as a compact text block; null when unreachable/malformed. */
