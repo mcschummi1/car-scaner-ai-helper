@@ -359,9 +359,43 @@ class ScannerViewModel(
         pollJob = viewModelScope.launch {
             while (true) {
                 pollOnce(profile)
-                delay(tune.pollIntervalMs)
+                delay(nextPollDelayMs())
             }
         }
+    }
+
+    private var lastPollRpm = Double.NaN
+    private var calmPolls = 0
+    private var thermalMs = 0L
+    private var thermalFactor = 1f
+
+    /**
+     * Adaptive poll delay. The device preset's interval ([Tune.pollIntervalMs], 250 ms on the
+     * S24/S22 presets) is used only while it matters: the car is moving or the RPM is swinging.
+     * Parked at a stable idle the delay relaxes up to 3x - less BLE traffic, less heat, same
+     * insight (the data hub throttles to 1 Hz inside anyway). On top sits a thermal backoff for
+     * phones near throttling (Exynos flagships run hot), so a hot device slows down instead of
+     * dropping packets or timing out. Thermal is re-read at most every 10 s (binder call).
+     */
+    private fun nextPollDelayMs(): Long {
+        val base = tune.pollIntervalMs
+        val rpm = latest["rpm"]?.value
+        val moving = (_state.value.gpsSpeedKmh ?: 0.0) > 3.0 ||
+            (!rpm.isNaN() && !lastPollRpm.isNaN() && kotlin.math.abs(rpm - lastPollRpm) > 120.0)
+        lastPollRpm = rpm ?: lastPollRpm
+        val activity = if (moving) {
+            calmPolls = 0
+            1.0
+        } else {
+            calmPolls = (calmPolls + 1).coerceAtMost(4)
+            1.0 + calmPolls * 0.5 // 1.5x .. 3.0x while calm
+        }
+        val now = System.currentTimeMillis()
+        if (now - thermalMs > 10_000) {
+            thermalMs = now
+            thermalFactor = com.sebialex.agent.data.device.DeviceTuner.thermalBackoff(context.applicationContext)
+        }
+        return (base * activity * thermalFactor).toLong().coerceAtLeast(base)
     }
 
     fun stopPolling() {
