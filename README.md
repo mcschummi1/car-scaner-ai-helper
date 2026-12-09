@@ -2,7 +2,7 @@
 
 A minimal, local AI agent for Android. Give it a task in natural language; it searches and reads the web through **TinyFish**, runs real commands, package installs (`apt`, `pkg`, `pip`) and Python inside the Termux environment, and writes Markdown files. All the technical detail is kept in a collapsed audit trail above each answer.
 
-Kotlin, Jetpack Compose (Material 3), Gradle Kotlin DSL, `compileSdk`/`targetSdk` 34, `minSdk` 28 (Android 9, e.g. the Galaxy J3 2017).
+Kotlin, Jetpack Compose (Material 3), Gradle Kotlin DSL, compiles against API 36 (platform 37 is not published yet), `targetSdk` 37, `minSdk` 28 (Android 9, e.g. the Galaxy J3 2017).
 
 ## Car Scanner AI Helper (this fork)
 

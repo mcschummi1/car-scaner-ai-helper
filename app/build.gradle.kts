@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "com.sebialex.agent"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         // Own identity, distinct from the upstream Agent app (com.sebialex.agent), so both can
@@ -18,7 +18,7 @@ android {
         // 28 (Android 9) so the Galaxy J3 2017 (stock max Android 9) can install the app.
         // Everything Android 9-11 lacks (blur via RenderEffect, API 31) is guarded at runtime.
         minSdk = 28
-        targetSdk = 34
+        targetSdk = 37
         // CI passes VERSION_CODE (the run number) so every build is accepted as an update over the last.
         versionCode = (findProperty("VERSION_CODE") as String? ?: System.getenv("VERSION_CODE"))?.toIntOrNull() ?: 1
         versionName = (findProperty("VERSION_NAME") as String? ?: System.getenv("VERSION_NAME")) ?: "0.1.0"
