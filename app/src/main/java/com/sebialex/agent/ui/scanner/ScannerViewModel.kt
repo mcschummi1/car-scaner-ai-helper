@@ -107,6 +107,7 @@ class ScannerViewModel(
     private val tripRecorder = TripRecorder()
     private var tripActive = false
     private var lastTripSampleMs = 0L
+    private var lastWatchRowMs = 0L
 
     // ---- GPS speed (second speed source; wheelspin detector needs the delta)
     @Volatile private var gpsSpeedKmh: Double? = null
@@ -580,6 +581,40 @@ class ScannerViewModel(
                 profile.pids.associate { it.label to it.unit },
                 opState?.label,
             )
+
+            // car_watch: while a watch runs, append the merged OBD+GPS row at ~1 Hz.
+            // Paused while the engine is off (RPM < 300): the CSV keeps only real driving,
+            // and the timestamps of the gap show exactly when the ignition was off.
+            val watchNow = System.currentTimeMillis()
+            if (com.sebialex.agent.data.obd.CarWatchStore.recording && watchNow - lastWatchRowMs >= 1000) {
+                lastWatchRowMs = watchNow
+                val byId = readings.associate { it.pidId to it.value }
+                fun value(id: String, labelPart: String): Double? =
+                    byId[id] ?: readings.firstOrNull { it.label.lowercase().contains(labelPart) }?.value
+                val watchRpm = byId["rpm"]
+                val engineOff = watchRpm != null && watchRpm < 300.0
+                com.sebialex.agent.data.obd.CarWatchStore.paused = engineOff
+                if (!engineOff) {
+                    com.sebialex.agent.data.obd.CarWatchStore.append(
+                        com.sebialex.agent.data.obd.CarWatchStore.Row(
+                            timeMs = watchNow,
+                            values = mapOf(
+                                "rpm" to byId["rpm"],
+                                "speed" to byId["speed"],
+                                "coolant" to byId["coolant"],
+                                "map" to byId["map"],
+                                "maf" to byId["maf"],
+                                "throttle" to (byId["throttle"] ?: byId["engine_load"]),
+                                "stft" to value("stft", "short term"),
+                                "ltft" to value("ltft", "long term"),
+                            ),
+                            gpsSpeedKmh = gpsSpeedKmh,
+                            latitude = com.sebialex.agent.data.obd.CarBridge.lastFix?.latitude,
+                            longitude = com.sebialex.agent.data.obd.CarBridge.lastFix?.longitude,
+                        ),
+                    )
+                }
+            }
 
             // Trip Journal sampling at ~1 Hz; aggregates only, so RAM stays flat on long drives.
             var tripLive: String? = _state.value.tripLive

@@ -82,6 +82,8 @@ class PermissionPolicy(
         is ToolCall.CarCodes -> PermissionDecision.Allow
         is ToolCall.CarVin -> PermissionDecision.Allow
         is ToolCall.TorqueSpecs -> PermissionDecision.Allow
+        // The watch only reads what the Scanner already samples and writes one CSV in the workspace.
+        is ToolCall.CarWatch -> PermissionDecision.Allow
         // Only runs `command -v` lookups; changes nothing.
         is ToolCall.CheckTools -> PermissionDecision.Allow
         is ToolCall.CopyFile -> if (isOutside(call.from) || isOutside(call.to)) {

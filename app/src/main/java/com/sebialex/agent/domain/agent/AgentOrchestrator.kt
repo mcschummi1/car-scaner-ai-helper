@@ -705,6 +705,7 @@ class AgentOrchestrator(
         is ToolCall.CarCodes -> Step(nextId(), StepKind.SHELL, "fault codes + freeze frame", "car_codes", "{}", startedAt = now())
         is ToolCall.CarVin -> Step(nextId(), StepKind.SHELL, "read VIN", "car_vin", "{}", startedAt = now())
         is ToolCall.TorqueSpecs -> Step(nextId(), StepKind.SHELL, "torque specs", "torque_specs", args(call), startedAt = now())
+        is ToolCall.CarWatch -> Step(nextId(), StepKind.SHELL, "live watch (${call.action})", "car_watch", args(call), startedAt = now())
         is ToolCall.ViewImage -> Step(nextId(), StepKind.FILE_READ, "look at ${call.path.substringAfterLast('/')}", "view_image", args(call), path = call.path, startedAt = now())
         is ToolCall.PreviewWebapp -> Step(nextId(), StepKind.FILE_READ, "preview ${call.path}", "preview_webapp", args(call), startedAt = now())
         // Audit-only rows: the chat shows these as cards.

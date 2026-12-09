@@ -211,6 +211,7 @@ class ToolExecutor(
                 }
                 is ToolCall.TorqueSpecs ->
                     ToolResult(call.callId, true, com.sebialex.agent.obd.diag.TorqueSpecs.lookup(call.component))
+                is ToolCall.CarWatch -> carWatch(call)
                 is ToolCall.ViewImage -> viewImage(call)
                 is ToolCall.PreviewWebapp -> previewWebapp(call)
                 // Answered by the orchestrator through the chat (ChatTools); never run on the device.
@@ -435,14 +436,18 @@ class ToolExecutor(
                     "(car_location), or pass lat/lon explicitly.",
             )
         }
-        val hours = call.hours.coerceIn(1, 24)
+        val text = weatherText(lat, lon, call.hours.coerceIn(1, 24))
+            ?: return ToolResult(call.callId, false, "Weather request failed (open-meteo may be unreachable).")
+        ToolResult(call.callId, true, text)
+    }
+
+    /** Open-Meteo current + hourly forecast as a compact text block; null when unreachable/malformed. */
+    private suspend fun weatherText(lat: Double, lon: Double, hours: Int): String? {
         val url = "https://api.open-meteo.com/v1/forecast?latitude=${"%.3f".format(lat)}&longitude=${"%.3f".format(lon)}" +
             "&current=temperature_2m,precipitation,wind_speed_10m,weather_code" +
             "&hourly=temperature_2m,precipitation,wind_speed_10m&forecast_hours=$hours"
         val (code, body) = withContext(kotlinx.coroutines.Dispatchers.IO) { httpGet(url) }
-        if (code != 200) {
-            return ToolResult(call.callId, false, "Weather request failed: HTTP $code (open-meteo may be unreachable).")
-        }
+        if (code != 200) return null
         return try {
             val root = org.json.JSONObject(body)
             val cur = root.getJSONObject("current")
@@ -464,10 +469,124 @@ class ToolExecutor(
                     .append("${rain.optDouble(i, 0.0)} mm, ${wind.optDouble(i, Double.NaN)} km/h wind")
             }
             sb.append("\nTotal expected rain in the window: ${"%.1f".format(rainTotal)} mm")
-            ToolResult(call.callId, true, sb.toString())
+            sb.toString()
         } catch (e: Exception) {
-            ToolResult(call.callId, false, "Could not parse the weather answer: ${e.message ?: "malformed JSON"}")
+            null
         }
+    }
+
+    /**
+     * car_watch: the unlimited live watch. Merged OBD+GPS rows are appended at 1 Hz by the
+     * Scanner's poll loop while recording; this branch starts/status/stop it. On stop the
+     * whole window lands in the workspace as a CSV the agent can crunch with python.
+     */
+    private suspend fun carWatch(call: ToolCall.CarWatch): ToolResult {
+        val store = com.sebialex.agent.data.obd.CarWatchStore
+        return when (call.action) {
+            "start" -> {
+                if (store.recording) {
+                    ToolResult(call.callId, true, "A watch is already running (${store.count()} rows, ${store.elapsedMs() / 1000}s). Use action=\"status\" to read it or \"stop\" to finish.")
+                } else {
+                    val fix = com.sebialex.agent.data.obd.CarBridge.lastFix
+                    val weather = if (fix != null) {
+                        runCatching { weatherText(fix.latitude, fix.longitude, 3) }.getOrNull()?.lineSequence()?.firstOrNull()
+                    } else null
+                    store.start(weather)
+                    ToolResult(
+                        call.callId, true,
+                        buildString {
+                            append("Watching the car live: OBD readings + GPS merged at 1 Hz, unlimited duration. ")
+                            append("It runs until you call car_watch with action=\"stop\" (which also saves a CSV) or the adapter disconnects. ")
+                            append("Check in any time with action=\"status\".")
+                            weather?.let { append("\n$it") }
+                            if (fix == null) append("\n(No GPS fix yet - rows will carry OBD data only until the fix arrives.)")
+                        },
+                    )
+                }
+            }
+            "stop" -> {
+                if (!store.stop()) {
+                    ToolResult(call.callId, true, "No watch was running.")
+                } else {
+                    val rows = store.all()
+                    if (rows.isEmpty()) {
+                        ToolResult(call.callId, true, "Watch stopped - nothing was recorded (no live data reached the Scanner while it ran).")
+                    } else {
+                        val csv = watchCsv(rows)
+                        val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date(rows.first().timeMs))
+                        val path = "car_watch_$stamp.csv"
+                        val written = runCatching { workspace.write(path, csv) }.getOrNull()
+                        ToolResult(call.callId, true, watchSummary(rows) + "\n\n" +
+                            (written?.let { "Full window (${rows.size} rows) saved to ${it.virtualPath} - analyze it with python (pandas or plain csv)." }
+                                ?: "The workspace refused the CSV write; the summary above is all that was kept."))
+                    }
+                }
+            }
+            else -> { // status
+                if (!store.recording) {
+                    ToolResult(
+                        call.callId, true,
+                        "No watch is running. Start one with action=\"start\" to merge OBD + GPS at 1 Hz for as long as you like " +
+                            "(the Scanner must be connected).",
+                    )
+                } else {
+                    val recent = store.recent(30)
+                    val pauseNote = if (store.paused) "\n(PAUSED - engine off, RPM under 300; rows resume automatically when it starts)" else ""
+                    ToolResult(call.callId, true, watchSummary(store.all(), live = true) + pauseNote + "\n\nLast samples:\n" +
+                        recent.joinToString("\n") { watchRowLine(it) })
+                }
+            }
+        }
+    }
+
+    /** Per-sensor stats over the whole window + GPS distance estimate. */
+    private fun watchSummary(rows: List<com.sebialex.agent.data.obd.CarWatchStore.Row>, live: Boolean = false): String {
+        val sb = StringBuilder()
+        sb.append(if (live) "Watch running: " else "Watch window: ")
+            .append("${rows.size} rows, ${(rows.last().timeMs - rows.first().timeMs) / 1000}s of data")
+        com.sebialex.agent.data.obd.CarWatchStore.weatherNote?.let { sb.append("\n$it") }
+        val keys = rows.first().values.keys
+        for (k in keys) {
+            val vs = rows.mapNotNull { it.values[k] }
+            if (vs.size < 2) continue
+            sb.append("\n- $k: min ${"%.1f".format(vs.min())}, avg ${"%.1f".format(vs.average())}, max ${"%.1f".format(vs.max())}")
+        }
+        // Distance from the GPS speed channel (m/s integrated over the 1 s rows).
+        var meters = 0.0
+        for (r in rows) r.gpsSpeedKmh?.let { meters += it / 3.6 }
+        if (meters > 50) sb.append("\n- GPS distance: ${"%.2f".format(meters / 1000)} km")
+        return sb.toString()
+    }
+
+    private fun watchRowLine(r: com.sebialex.agent.data.obd.CarWatchStore.Row): String {
+        val vals = r.values.entries.joinToString(" ") { (k, v) -> "$k=${v?.let { "%.1f".format(it) } ?: "-"}" }
+        val gps = r.gpsSpeedKmh?.let { " gps=${"%.1f".format(it)}" } ?: ""
+        val pos = if (r.latitude != null && r.longitude != null) " @${"%.4f".format(r.latitude)},${"%.4f".format(r.longitude)}" else ""
+        return "${r.timeMs / 1000}: $vals$gps$pos"
+    }
+
+    /** The full window as CSV (header + one row per sample). */
+    private fun watchCsv(rows: List<com.sebialex.agent.data.obd.CarWatchStore.Row>): String {
+        val keys = rows.flatMap { it.values.keys }.distinct()
+        val sb = StringBuilder()
+        sb.append("time_iso,gps_speed_kmh,lat,lon")
+        keys.forEach { sb.append(",$it") }
+        sb.append('\n')
+        val iso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
+        for (r in rows) {
+            sb.append(iso.format(java.util.Date(r.timeMs)))
+                .append(',')
+                .append(r.gpsSpeedKmh?.let { "%.2f".format(it) } ?: "")
+                .append(',')
+                .append(r.latitude?.let { "%.5f".format(it) } ?: "")
+                .append(',')
+                .append(r.longitude?.let { "%.5f".format(it) } ?: "")
+            for (k in keys) {
+                sb.append(',').append(r.values[k]?.let { "%.2f".format(it) } ?: "")
+            }
+            sb.append('\n')
+        }
+        return sb.toString()
     }
 
     /** Tiny GET with a cap on the response (open-meteo answers are a few KB). */

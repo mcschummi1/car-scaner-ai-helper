@@ -511,6 +511,7 @@ class OpenRouterBrain(
             is ToolCall.CarCodes -> "car_codes"
             is ToolCall.CarVin -> "car_vin"
             is ToolCall.TorqueSpecs -> "torque_specs"
+            is ToolCall.CarWatch -> "car_watch"
             is ToolCall.CheckTools -> "check_tools"
             is ToolCall.AttachFiles -> "attach_files"
             is ToolCall.CopyFile -> "copy_file"
@@ -586,6 +587,7 @@ class OpenRouterBrain(
             is ToolCall.CarCodes -> "{}"
             is ToolCall.CarVin -> "{}"
             is ToolCall.TorqueSpecs -> buildJsonObject { put("component", c.component) }.toString()
+            is ToolCall.CarWatch -> buildJsonObject { put("action", c.action) }.toString()
             is ToolCall.CopyFile -> buildJsonObject { put("from", c.from); put("to", c.to) }.toString()
             is ToolCall.FileInfo -> buildJsonObject { put("path", c.path) }.toString()
             is ToolCall.ZipFiles -> buildJsonObject { putJsonArray("paths") { c.paths.forEach { add(it) } }; put("output", c.output) }.toString()
@@ -725,6 +727,10 @@ class OpenRouterBrain(
                 "car_codes" -> ToolCall.CarCodes(id)
                 "car_vin" -> ToolCall.CarVin(id)
                 "torque_specs" -> ToolCall.TorqueSpecs(id, arg("component")?.trim().orEmpty())
+                "car_watch" -> ToolCall.CarWatch(
+                    id,
+                    (arg("action") ?: "status").trim().lowercase().takeIf { it in setOf("start", "stop", "status") } ?: "status",
+                )
                 "copy_file" -> {
                     val from = arg("from")?.takeIf { it.isNotBlank() } ?: return missing("from")
                     val to = arg("to")?.takeIf { it.isNotBlank() } ?: return missing("to")
@@ -1040,7 +1046,7 @@ class OpenRouterBrain(
         const val TOOL_NAMES = "web_search, web_fetch, shell, python, read_file, write_file, edit_file, document, list_files, " +
             "search_files, move_file, copy_file, delete_file, file_info, zip_files, unzip_file, download_file, http_request, " +
             "device_info, car_data, car_live_data, car_trips, car_location, car_weather, car_codes, car_vin, torque_specs, " +
-                "check_tools, attach_files, generate_image, generate_video, view_image, ask_user, todo, preview_webapp, spawn_subagent, user_memory"
+                "car_watch, check_tools, attach_files, generate_image, generate_video, view_image, ask_user, todo, preview_webapp, spawn_subagent, user_memory"
 
         const val TOOL_SUMMARY = "web_search, web_fetch, shell (Termux: bash, apt, pkg, pip), python, read_file, write_file, edit_file, document, " +
             "list_files, search_files, move_file, copy_file, delete_file, file_info, zip_files, unzip_file, download_file, " +
@@ -1048,6 +1054,7 @@ class OpenRouterBrain(
                 "car_live_data (watch live sensors for 5-120 s and report trends), car_trips (recorded trips with fuel/road mix/smoothness), " +
                 "car_location (GPS fix), car_weather (conditions + forecast for the car's position), " +
                 "car_codes (live fault codes + freeze frame), car_vin (identify the exact car), torque_specs (tightening torques), " +
+                "car_watch (unlimited live watch: OBD+GPS+weather merged, start/status/stop, CSV on stop), " +
                 "check_tools, attach_files, " +
             "generate_image, generate_video, view_image, ask_user, todo, preview_webapp, " +
             "spawn_subagent (parallel subagents) when subagent models are set, conversation_memory when memory of past chats is on, " +
@@ -1233,7 +1240,7 @@ class OpenRouterBrain(
         private val COMPACT_TOOLS = setOf(
             "web_search", "web_fetch", "shell", "python", "read_file", "write_file", "edit_file",
             "list_files", "device_info", "car_data", "car_live_data", "car_trips", "car_location", "car_weather",
-            "car_codes", "car_vin", "torque_specs", "check_tools", "attach_files",
+            "car_codes", "car_vin", "torque_specs", "car_watch", "check_tools", "attach_files",
         )
 
         /** A function schema with typed parameters: (name, type, description, required). */
@@ -1419,6 +1426,15 @@ class OpenRouterBrain(
                     "torque_specs", "Offline tightening-torque table for the Dacia Duster / Renault K4M and K9K engines plus " +
                         "generic metric bolts. Use before telling the user to tighten anything.",
                     Param("component", "string", "What is being tightened, e.g. \"spark plugs\", \"wheel bolts\", \"oil drain\"", required = false),
+                ),
+                typedFn(
+                    "car_watch", "Watch the car live for an unlimited time while driving: merges OBD readings (rpm, speed, " +
+                        "coolant, MAP, MAF, trims, throttle) with GPS speed and position, one row per second, plus the weather " +
+                        "snapshot at start. Rows pause automatically when the engine is off (RPM under 300) and resume by " +
+                        "themselves. action=\"start\" begins (runs until you stop it), action=\"status\" shows the live table " +
+                        "and per-sensor stats so far, action=\"stop\" ends it and writes the whole window to a workspace " +
+                        "CSV you can analyze with python. Needs the Scanner connected.",
+                    Param("action", "string", "\"start\", \"status\" (default) or \"stop\"", required = false),
                 ),
                 ATTACH_TOOL,
                 typedFn(

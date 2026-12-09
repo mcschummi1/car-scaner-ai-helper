@@ -175,6 +175,14 @@ sealed interface ToolCall {
     data class TorqueSpecs(override val callId: String, val component: String = "") : ToolCall
 
     /**
+     * Unlimited live watch merging everything: OBD readings + GPS + weather, one row per
+     * second while the Scanner is connected. [action]: "start" begins (runs until "stop" or
+     * disconnect), "stop" ends it and writes the whole window to a workspace CSV, "status"
+     * (default) reports the live table so far. The agent checks in whenever it wants.
+     */
+    data class CarWatch(override val callId: String, val action: String = "status") : ToolCall
+
+    /**
      * Attaches workspace files to the answer as artifacts. Each [files] entry is a path and an
      * optional human-readable name; with a name the file is renamed in place first.
      */
