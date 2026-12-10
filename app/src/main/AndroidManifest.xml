@@ -31,6 +31,20 @@
          dialog; used only by car_pulse / car_watch, never leaves the device. -->
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
 
+    <!-- Bluetooth + location: the ELM327 adapter is a Bluetooth device, and Android gates
+         scanning behind location on Android 6-11 and behind BLUETOOTH_SCAN/CONNECT on 12+.
+         These were missing, so every runtime request was denied before any dialog showed and
+         the scanner could not see a single adapter. neverForLocation: BLE scans here are for
+         device discovery only; GPS location is the separate ACCESS_FINE_LOCATION below. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
     <!-- Shizuku: its binder gives the app ADB (shell uid) shell access when the user opts in. -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />

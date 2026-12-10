@@ -172,27 +172,56 @@ internal fun CarScannerSettings(
             var gpsOn by remember { mutableStateOf(settings.obdGpsEnabled()) }
             // Location permission gate: the app never had a place to request it, so GPS (and
             // the agent's standalone car_location) silently never worked. Asking right here.
+            // State is re-checked every time the page resumes: grants made elsewhere (Scanner
+            // tab, system Settings) show up immediately, and a permanent denial ("don't ask
+            // again") deep-links to the system app page instead of a dead dialog.
             val context = androidx.compose.ui.platform.LocalContext.current
+            val fineLocation = android.Manifest.permission.ACCESS_FINE_LOCATION
             var locationGranted by remember {
                 mutableStateOf(
                     androidx.core.content.ContextCompat.checkSelfPermission(
-                        context, android.Manifest.permission.ACCESS_FINE_LOCATION,
+                        context, fineLocation,
                     ) == android.content.pm.PackageManager.PERMISSION_GRANTED,
                 )
+            }
+            var locationDeniedForGood by remember { mutableStateOf(false) }
+            androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                locationGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+                    context, fineLocation,
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                if (locationGranted) locationDeniedForGood = false
+            }
+            val openAppSettings = {
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent(
+                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            android.net.Uri.fromParts("package", context.packageName, null),
+                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
             }
             val askLocation = androidx.activity.compose.rememberLauncherForActivityResult(
                 androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
             ) { granted ->
                 locationGranted = granted
-                if (granted && !gpsOn) {
+                if (!granted) {
+                    // "Don't ask again" makes the rationale check return false: the dialog
+                    // can never show again, so the only path left is the system app page.
+                    locationDeniedForGood =
+                        (context as? android.app.Activity)?.shouldShowRequestPermissionRationale(fineLocation) != true
+                } else if (!gpsOn) {
                     gpsOn = true
                     settings.setObdGpsEnabled(true)
                 }
             }
             SwitchRow(
                 "GPS speed",
-                if (locationGranted) "Second speed source: OBD vs GPS disagreement detects wheelspin and sliding"
-                else "Needs location permission - turning it on will ask",
+                when {
+                    locationGranted -> "Second speed source: OBD vs GPS disagreement detects wheelspin and sliding"
+                    locationDeniedForGood -> "Location denied - tap Location permission below to fix in system settings"
+                    else -> "Needs location permission - turning it on will ask",
+                },
                 checked = gpsOn,
                 onChange = {
                     when {
@@ -200,7 +229,8 @@ internal fun CarScannerSettings(
                             gpsOn = true
                             settings.setObdGpsEnabled(true)
                         }
-                        it -> askLocation.launch(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                        it && locationDeniedForGood -> openAppSettings()
+                        it -> askLocation.launch(fineLocation)
                         else -> {
                             gpsOn = false
                             settings.setObdGpsEnabled(false)
@@ -210,22 +240,30 @@ internal fun CarScannerSettings(
             )
             NavRow(
                 "Location permission",
-                value = if (locationGranted) "Granted - GPS + car_location work" else "Not granted - tap to allow",
+                value = when {
+                    locationGranted -> "Granted - GPS + car_location work"
+                    locationDeniedForGood -> "Blocked - tap to open system settings, allow Location there"
+                    else -> "Not granted - tap to allow",
+                },
                 icon = R.drawable.ic_edit,
                 chevron = false,
-                onClick = { if (!locationGranted) askLocation.launch(android.Manifest.permission.ACCESS_FINE_LOCATION) },
+                onClick = {
+                    when {
+                        locationGranted -> openAppSettings()
+                        locationDeniedForGood -> openAppSettings()
+                        else -> askLocation.launch(fineLocation)
+                    }
+                },
             )
             // Heart rate via Health Connect: where Samsung Health syncs the watch data. One
             // Health Connect dialog grants READ_HEART_RATE; until then car_pulse answers with
             // a sentence instead of data.
             val pulse = com.sebialex.agent.data.health.PulseBridge
             var pulseState by remember { mutableStateOf("checking") }
-            androidx.compose.runtime.LaunchedEffect(Unit) {
-                pulseState = when {
-                    !pulse.available() -> "unavailable"
-                    pulse.granted() -> "on"
-                    else -> "denied"
-                }
+            // Re-checked on every resume too: allowing it inside the Health Connect app and
+            // coming back updates the row instead of lying with a stale "Not allowed".
+            androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                if (pulse.available()) pulseState = if (pulse.granted()) "on" else "denied"
             }
             // alpha08: PermissionController lives in androidx.health.connect.client, not .permission.
             val askPulse = androidx.activity.compose.rememberLauncherForActivityResult(
