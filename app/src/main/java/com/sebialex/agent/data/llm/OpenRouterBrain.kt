@@ -1410,11 +1410,11 @@ class OpenRouterBrain(
                         "Use it to tie a reading or a fault to a place, or before asking for the weather. Works on its own even when " +
                         "the Scanner tab is closed (it requests a fresh fix from the phone's GPS); only location permission or no sky " +
                         "view can make it fail.",
+                ),
                 typedFn(
                     "car_pulse", "Heart rate from the user's watch (Health Connect / Samsung Health) over the last N minutes. " +
                         "A stress/adrenaline proxy: spikes near braking events or fault scares are the signal. Read-only, stays on device.",
                     Param("minutes", "integer", "Lookback window in minutes, 1-120, default 10", required = false),
-                ),
                 ),
                 typedFn(
                     "car_weather", "Current weather + a short forecast for a coordinate (defaults to the car's last GPS fix). " +

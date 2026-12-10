@@ -227,8 +227,9 @@ internal fun CarScannerSettings(
                     else -> "denied"
                 }
             }
+            // alpha08: PermissionController lives in androidx.health.connect.client, not .permission.
             val askPulse = androidx.activity.compose.rememberLauncherForActivityResult(
-                androidx.health.connect.client.permission.PermissionController.createRequestPermissionResultContract(),
+                androidx.health.connect.client.PermissionController.createRequestPermissionResultContract(),
             ) { granted ->
                 pulseState = if (pulse.READ_HEART_RATE in granted) "on" else "denied"
             }

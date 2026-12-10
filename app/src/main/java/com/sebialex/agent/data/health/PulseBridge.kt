@@ -75,7 +75,8 @@ object PulseBridge {
             )
             response.records
                 .flatMap { it.samples }
-                .map { PulseSample(it.beatsPerMinute.toInt(), it.timestamp.toEpochMilli()) }
+                // alpha08 names the sample instant `time`; 1.1.0 renamed it to `timestamp`.
+                .map { PulseSample(it.beatsPerMinute.toInt(), it.time.toEpochMilli()) }
                 .sortedBy { it.atMs }
         }.getOrDefault(null) ?: emptyList()
     }
