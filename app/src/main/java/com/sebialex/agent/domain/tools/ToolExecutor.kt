@@ -163,13 +163,20 @@ class ToolExecutor(
                     }
                 }
                 is ToolCall.CarLocation -> {
-                    val fix = com.sebialex.agent.data.obd.CarBridge.lastFix
+                    // Fast path: the Scanner's listener keeps a fresh fix while it is open.
+                    // Otherwise ask the platform for one fix on the spot, so GPS works even
+                    // with the Scanner closed.
+                    val cached = com.sebialex.agent.data.obd.CarBridge.lastFix
+                    val fix = cached?.takeIf { System.currentTimeMillis() - it.atMs < 15_000 }
+                        ?: com.sebialex.agent.data.obd.StandaloneGps.freshFix()
                     if (fix == null) {
-                        ToolResult(
-                            call.callId, false,
-                            "No GPS fix yet. Ask the user to open the Scanner tab with location permission and GPS enabled " +
-                                "(the app only listens while the Scanner is open).",
-                        )
+                        val reason = if (!com.sebialex.agent.data.obd.StandaloneGps.hasPermission())
+                            "No location permission. Ask the user to grant the app location access " +
+                                "(system Settings > Apps > Car Scanner AI Helper > Permissions > Location)."
+                        else
+                            "No GPS fix right now. Ask the user to step outside or near a window and try again " +
+                                "(GPS needs a view of the sky), or open the Scanner tab which streams location continuously."
+                        ToolResult(call.callId, false, reason)
                     } else {
                         val age = (System.currentTimeMillis() - fix.atMs) / 1000
                         ToolResult(
