@@ -215,13 +215,12 @@ internal fun CarScannerSettings(
                     settings.setObdGpsEnabled(true)
                 }
             }
+            val gpsSubtitle = if (locationGranted) "Second speed source: OBD vs GPS disagreement detects wheelspin and sliding"
+                else if (locationDeniedForGood) "Location denied - tap Location permission below to fix in system settings"
+                else "Needs location permission - turning it on will ask"
             SwitchRow(
                 "GPS speed",
-                when {
-                    locationGranted -> "Second speed source: OBD vs GPS disagreement detects wheelspin and sliding"
-                    locationDeniedForGood -> "Location denied - tap Location permission below to fix in system settings"
-                    else -> "Needs location permission - turning it on will ask",
-                },
+                gpsSubtitle,
                 checked = gpsOn,
                 onChange = {
                     when {
@@ -238,13 +237,12 @@ internal fun CarScannerSettings(
                     }
                 },
             )
+            val locationValue = if (locationGranted) "Granted - GPS + car_location work"
+                else if (locationDeniedForGood) "Blocked - tap to open system settings, allow Location there"
+                else "Not granted - tap to allow"
             NavRow(
                 "Location permission",
-                value = when {
-                    locationGranted -> "Granted - GPS + car_location work"
-                    locationDeniedForGood -> "Blocked - tap to open system settings, allow Location there"
-                    else -> "Not granted - tap to allow",
-                },
+                value = locationValue,
                 icon = R.drawable.ic_edit,
                 chevron = false,
                 onClick = {
@@ -262,7 +260,12 @@ internal fun CarScannerSettings(
             var pulseState by remember { mutableStateOf("checking") }
             // Re-checked on every resume too: allowing it inside the Health Connect app and
             // coming back updates the row instead of lying with a stale "Not allowed".
+            // granted() is suspend, so the resume just bumps a key and a LaunchedEffect reads.
+            var pulseResume by remember { mutableStateOf(0) }
             androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                pulseResume++
+            }
+            androidx.compose.runtime.LaunchedEffect(pulseResume) {
                 if (pulse.available()) pulseState = if (pulse.granted()) "on" else "denied"
             }
             // alpha08: PermissionController lives in androidx.health.connect.client, not .permission.
