@@ -58,11 +58,19 @@ fun ScannerScreen(
     var diagnosing by remember { mutableStateOf(false) }
 
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (it.values.all { granted -> granted }) vm.scanForDevices()
+        // Bluetooth is what the scanner needs; a denied location grant must not block it.
+        val btOk = it[Manifest.permission.BLUETOOTH_SCAN] == true && it[Manifest.permission.BLUETOOTH_CONNECT] == true
+        if (btOk) vm.scanForDevices()
     }
     LaunchedEffect(Unit) {
+        // Fine location is needed for the GPS side of car tools (wheelspin detection,
+        // trip journal, car_location/car_weather): one dialog covers everything.
         permissions.launch(
-            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT),
+            arrayOf(
+                Manifest.permission.BLUETOOTH_SCAN,
+                Manifest.permission.BLUETOOTH_CONNECT,
+                Manifest.permission.ACCESS_FINE_LOCATION,
+            ),
         )
     }
 
