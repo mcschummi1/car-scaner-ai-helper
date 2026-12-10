@@ -512,6 +512,7 @@ class OpenRouterBrain(
             is ToolCall.CarVin -> "car_vin"
             is ToolCall.TorqueSpecs -> "torque_specs"
             is ToolCall.CarWatch -> "car_watch"
+            is ToolCall.CarPulse -> "car_pulse"
             is ToolCall.CheckTools -> "check_tools"
             is ToolCall.AttachFiles -> "attach_files"
             is ToolCall.CopyFile -> "copy_file"
@@ -588,6 +589,7 @@ class OpenRouterBrain(
             is ToolCall.CarVin -> "{}"
             is ToolCall.TorqueSpecs -> buildJsonObject { put("component", c.component) }.toString()
             is ToolCall.CarWatch -> buildJsonObject { put("action", c.action) }.toString()
+            is ToolCall.CarPulse -> buildJsonObject { put("minutes", c.minutes) }.toString()
             is ToolCall.CopyFile -> buildJsonObject { put("from", c.from); put("to", c.to) }.toString()
             is ToolCall.FileInfo -> buildJsonObject { put("path", c.path) }.toString()
             is ToolCall.ZipFiles -> buildJsonObject { putJsonArray("paths") { c.paths.forEach { add(it) } }; put("output", c.output) }.toString()
@@ -730,6 +732,9 @@ class OpenRouterBrain(
                 "car_watch" -> ToolCall.CarWatch(
                     id,
                     (arg("action") ?: "status").trim().lowercase().takeIf { it in setOf("start", "stop", "status") } ?: "status",
+                )
+                "car_pulse" -> ToolCall.CarPulse(
+                    id, arg("minutes")?.trim()?.toDoubleOrNull()?.toInt()?.coerceIn(1, 120) ?: 10,
                 )
                 "copy_file" -> {
                     val from = arg("from")?.takeIf { it.isNotBlank() } ?: return missing("from")
@@ -1046,7 +1051,7 @@ class OpenRouterBrain(
         const val TOOL_NAMES = "web_search, web_fetch, shell, python, read_file, write_file, edit_file, document, list_files, " +
             "search_files, move_file, copy_file, delete_file, file_info, zip_files, unzip_file, download_file, http_request, " +
             "device_info, car_data, car_live_data, car_trips, car_location, car_weather, car_codes, car_vin, torque_specs, " +
-                "car_watch, check_tools, attach_files, generate_image, generate_video, view_image, ask_user, todo, preview_webapp, spawn_subagent, user_memory"
+                "car_watch, car_pulse, check_tools, attach_files, generate_image, generate_video, view_image, ask_user, todo, preview_webapp, spawn_subagent, user_memory"
 
         const val TOOL_SUMMARY = "web_search, web_fetch, shell (Termux: bash, apt, pkg, pip), python, read_file, write_file, edit_file, document, " +
             "list_files, search_files, move_file, copy_file, delete_file, file_info, zip_files, unzip_file, download_file, " +
@@ -1055,6 +1060,7 @@ class OpenRouterBrain(
                 "car_location (GPS fix - works standalone, even with the scanner closed), car_weather (conditions + forecast for the car's position), " +
                 "car_codes (live fault codes + freeze frame), car_vin (identify the exact car), torque_specs (tightening torques), " +
                 "car_watch (unlimited live watch: OBD+GPS+weather merged, start/status/stop, CSV on stop), " +
+                "car_pulse (heart rate from the watch - stress proxy), " +
                 "check_tools, attach_files, " +
             "generate_image, generate_video, view_image, ask_user, todo, preview_webapp, " +
             "spawn_subagent (parallel subagents) when subagent models are set, conversation_memory when memory of past chats is on, " +
@@ -1240,7 +1246,7 @@ class OpenRouterBrain(
         private val COMPACT_TOOLS = setOf(
             "web_search", "web_fetch", "shell", "python", "read_file", "write_file", "edit_file",
             "list_files", "device_info", "car_data", "car_live_data", "car_trips", "car_location", "car_weather",
-            "car_codes", "car_vin", "torque_specs", "car_watch", "check_tools", "attach_files",
+            "car_codes", "car_vin", "torque_specs", "car_watch", "car_pulse", "check_tools", "attach_files",
         )
 
         /** A function schema with typed parameters: (name, type, description, required). */
@@ -1404,6 +1410,11 @@ class OpenRouterBrain(
                         "Use it to tie a reading or a fault to a place, or before asking for the weather. Works on its own even when " +
                         "the Scanner tab is closed (it requests a fresh fix from the phone's GPS); only location permission or no sky " +
                         "view can make it fail.",
+                typedFn(
+                    "car_pulse", "Heart rate from the user's watch (Health Connect / Samsung Health) over the last N minutes. " +
+                        "A stress/adrenaline proxy: spikes near braking events or fault scares are the signal. Read-only, stays on device.",
+                    Param("minutes", "integer", "Lookback window in minutes, 1-120, default 10", required = false),
+                ),
                 ),
                 typedFn(
                     "car_weather", "Current weather + a short forecast for a coordinate (defaults to the car's last GPS fix). " +

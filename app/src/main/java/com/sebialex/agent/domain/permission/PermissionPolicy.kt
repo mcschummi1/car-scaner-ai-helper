@@ -84,6 +84,8 @@ class PermissionPolicy(
         is ToolCall.TorqueSpecs -> PermissionDecision.Allow
         // The watch only reads what the Scanner already samples and writes one CSV in the workspace.
         is ToolCall.CarWatch -> PermissionDecision.Allow
+        // Heart rate stays on the device; the Health Connect dialog is the one consent gate.
+        is ToolCall.CarPulse -> PermissionDecision.Allow
         // Only runs `command -v` lookups; changes nothing.
         is ToolCall.CheckTools -> PermissionDecision.Allow
         is ToolCall.CopyFile -> if (isOutside(call.from) || isOutside(call.to)) {

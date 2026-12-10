@@ -215,6 +215,45 @@ internal fun CarScannerSettings(
                 chevron = false,
                 onClick = { if (!locationGranted) askLocation.launch(android.Manifest.permission.ACCESS_FINE_LOCATION) },
             )
+            // Heart rate via Health Connect: where Samsung Health syncs the watch data. One
+            // Health Connect dialog grants READ_HEART_RATE; until then car_pulse answers with
+            // a sentence instead of data.
+            val pulse = com.sebialex.agent.data.health.PulseBridge
+            var pulseState by remember { mutableStateOf("checking") }
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                pulseState = when {
+                    !pulse.available() -> "unavailable"
+                    pulse.granted() -> "on"
+                    else -> "denied"
+                }
+            }
+            val askPulse = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.health.connect.client.permission.PermissionController.createRequestPermissionResultContract(),
+            ) { granted ->
+                pulseState = if (pulse.READ_HEART_RATE in granted) "on" else "denied"
+            }
+            NavRow(
+                "Heart rate (watch)",
+                value = when (pulseState) {
+                    "on" -> "Allowed - car_pulse + stress context in the watch"
+                    "denied" -> "Not allowed - tap, then allow in Health Connect"
+                    "unavailable" -> "No Health Connect on this device"
+                    else -> "Checking..."
+                },
+                icon = R.drawable.ic_edit,
+                chevron = false,
+                onClick = {
+                    if (pulseState == "denied") {
+                        askPulse.launch(
+                            setOf(
+                                androidx.health.connect.client.permission.HealthPermission.getReadPermission(
+                                    androidx.health.connect.client.records.HeartRateRecord::class,
+                                ),
+                            ),
+                        )
+                    }
+                },
+            )
             var priceText by remember(selectedId) { mutableStateOf(settings.obdFuelPriceFor(selectedId.orEmpty())?.toString() ?: "") }
             NavRow(
                 "Fuel price (per litre)",

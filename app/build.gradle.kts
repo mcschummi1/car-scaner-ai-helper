@@ -126,6 +126,8 @@ kotlin {
 
 dependencies {
     implementation(project(":obd-diagnostics"))
+    // Health Connect (Samsung Health syncs watch data here): heart rate for car_pulse.
+    implementation("androidx.health.connect:connect-client:1.1.0")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
