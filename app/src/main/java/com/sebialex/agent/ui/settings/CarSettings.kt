@@ -274,17 +274,39 @@ internal fun CarScannerSettings(
             ) { granted ->
                 pulseState = if (pulse.READ_HEART_RATE in granted) "on" else "denied"
             }
+            val openHealthConnectStore = {
+                // Some One UI builds ship without the Health Connect app: install it from the
+                // Play Store (market:// on the phone, web URL as fallback).
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent(
+                            android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse("market://details?id=com.google.android.apps.healthdata"),
+                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }.onFailure {
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.apps.healthdata"),
+                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                }
+            }
             NavRow(
                 "Heart rate (watch)",
                 value = when (pulseState) {
                     "on" -> "Allowed - car_pulse + stress context in the watch"
                     "denied" -> "Not allowed - tap, then allow in Health Connect"
-                    "unavailable" -> "No Health Connect on this device"
+                    "unavailable" -> "No Health Connect app - tap to install it from the Play Store"
                     else -> "Checking..."
                 },
                 icon = R.drawable.ic_edit,
                 chevron = false,
                 onClick = {
+                    if (pulseState == "unavailable") openHealthConnectStore()
                     if (pulseState == "denied") {
                         askPulse.launch(
                             setOf(
