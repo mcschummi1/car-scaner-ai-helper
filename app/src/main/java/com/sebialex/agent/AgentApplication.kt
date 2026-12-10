@@ -71,6 +71,8 @@ class AppContainer(private val app: Application) {
         // Standalone GPS for the agent's car tools: lets car_location get a fix even when the
         // Scanner tab is closed (the Scanner only feeds CarBridge.lastFix while it is open).
         com.sebialex.agent.data.obd.StandaloneGps.init(app)
+        // Pulse: heart rate from the user's watch via Health Connect (car_pulse tool).
+        com.sebialex.agent.data.health.PulseBridge.init(app)
     }
 
     val settings = SecureSettings(app)

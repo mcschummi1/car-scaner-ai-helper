@@ -170,13 +170,89 @@ internal fun CarScannerSettings(
                 },
             )
             var gpsOn by remember { mutableStateOf(settings.obdGpsEnabled()) }
+            // Location permission gate: the app never had a place to request it, so GPS (and
+            // the agent's standalone car_location) silently never worked. Asking right here.
+            val context = androidx.compose.ui.platform.LocalContext.current
+            var locationGranted by remember {
+                mutableStateOf(
+                    androidx.core.content.ContextCompat.checkSelfPermission(
+                        context, android.Manifest.permission.ACCESS_FINE_LOCATION,
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED,
+                )
+            }
+            val askLocation = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+            ) { granted ->
+                locationGranted = granted
+                if (granted && !gpsOn) {
+                    gpsOn = true
+                    settings.setObdGpsEnabled(true)
+                }
+            }
             SwitchRow(
                 "GPS speed",
-                "Second speed source: OBD vs GPS disagreement detects wheelspin and sliding",
+                if (locationGranted) "Second speed source: OBD vs GPS disagreement detects wheelspin and sliding"
+                else "Needs location permission - turning it on will ask",
                 checked = gpsOn,
                 onChange = {
-                    gpsOn = it
-                    settings.setObdGpsEnabled(it)
+                    when {
+                        it && locationGranted -> {
+                            gpsOn = true
+                            settings.setObdGpsEnabled(true)
+                        }
+                        it -> askLocation.launch(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                        else -> {
+                            gpsOn = false
+                            settings.setObdGpsEnabled(false)
+                        }
+                    }
+                },
+            )
+            NavRow(
+                "Location permission",
+                value = if (locationGranted) "Granted - GPS + car_location work" else "Not granted - tap to allow",
+                icon = R.drawable.ic_edit,
+                chevron = false,
+                onClick = { if (!locationGranted) askLocation.launch(android.Manifest.permission.ACCESS_FINE_LOCATION) },
+            )
+            // Heart rate via Health Connect: where Samsung Health syncs the watch data. One
+            // Health Connect dialog grants READ_HEART_RATE; until then car_pulse answers with
+            // a sentence instead of data.
+            val pulse = com.sebialex.agent.data.health.PulseBridge
+            var pulseState by remember { mutableStateOf("checking") }
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                pulseState = when {
+                    !pulse.available() -> "unavailable"
+                    pulse.granted() -> "on"
+                    else -> "denied"
+                }
+            }
+            // alpha08: PermissionController lives in androidx.health.connect.client, not .permission.
+            val askPulse = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.health.connect.client.PermissionController.createRequestPermissionResultContract(),
+            ) { granted ->
+                pulseState = if (pulse.READ_HEART_RATE in granted) "on" else "denied"
+            }
+            NavRow(
+                "Heart rate (watch)",
+                value = when (pulseState) {
+                    "on" -> "Allowed - car_pulse + stress context in the watch"
+                    "denied" -> "Not allowed - tap, then allow in Health Connect"
+                    "unavailable" -> "No Health Connect on this device"
+                    else -> "Checking..."
+                },
+                icon = R.drawable.ic_edit,
+                chevron = false,
+                onClick = {
+                    if (pulseState == "denied") {
+                        askPulse.launch(
+                            setOf(
+                                androidx.health.connect.client.permission.HealthPermission.getReadPermission(
+                                    androidx.health.connect.client.records.HeartRateRecord::class,
+                                ),
+                            ),
+                        )
+                    }
                 },
             )
             var priceText by remember(selectedId) { mutableStateOf(settings.obdFuelPriceFor(selectedId.orEmpty())?.toString() ?: "") }

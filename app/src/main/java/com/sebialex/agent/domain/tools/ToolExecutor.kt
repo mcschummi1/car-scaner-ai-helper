@@ -219,6 +219,7 @@ class ToolExecutor(
                 is ToolCall.TorqueSpecs ->
                     ToolResult(call.callId, true, com.sebialex.agent.obd.diag.TorqueSpecs.lookup(call.component))
                 is ToolCall.CarWatch -> carWatch(call)
+                is ToolCall.CarPulse -> carPulse(call)
                 is ToolCall.ViewImage -> viewImage(call)
                 is ToolCall.PreviewWebapp -> previewWebapp(call)
                 // Answered by the orchestrator through the chat (ChatTools); never run on the device.
@@ -483,6 +484,38 @@ class ToolExecutor(
     }
 
     /**
+     * car_pulse: heart rate from the user's watch via Health Connect (Samsung Health on
+     * Samsung phones). A stress/adrenaline proxy - spikes near braking or fault-scare moments
+     * are the signal. Read-only, on-device, and every failure is a plain sentence.
+     */
+    private suspend fun carPulse(call: ToolCall.CarPulse): ToolResult {
+        val pulse = com.sebialex.agent.data.health.PulseBridge
+        if (!pulse.available()) {
+            return ToolResult(
+                call.callId, false,
+                "No Health Connect on this device, so no heart-rate source (it needs a watch or band " +
+                    "that syncs to Samsung Health / Health Connect - Android 9 phones without the Health " +
+                    "Connect module can't provide it).",
+            )
+        }
+        if (!pulse.granted()) {
+            return ToolResult(
+                call.callId, false,
+                "Heart rate is not allowed yet. Ask the user to enable it in Settings > Car scanner " +
+                    "> Heart rate (a Health Connect dialog will ask once).",
+            )
+        }
+        val summary = pulse.summary(call.minutes.coerceIn(1, 120))
+            ?: return ToolResult(
+                call.callId, true,
+                "No heart-rate readings in the last ${call.minutes} min (watch not worn or not syncing).",
+            )
+        val recent = summary.samples.takeLast(8)
+            .joinToString(", ") { "${it.bpm} bpm" }
+        return ToolResult(call.callId, true, summary.describe() + "\nRecent: $recent")
+    }
+
+    /**
      * car_watch: the unlimited live watch. Merged OBD+GPS rows are appended at 1 Hz by the
      * Scanner's poll loop while recording; this branch starts/status/stop it. On stop the
      * whole window lands in the workspace as a CSV the agent can crunch with python.
@@ -506,6 +539,7 @@ class ToolExecutor(
                             append("It runs until you call car_watch with action=\"stop\" (which also saves a CSV) or the adapter disconnects. ")
                             append("Check in any time with action=\"status\".")
                             weather?.let { append("\n$it") }
+                            pulseNote()?.let { append(it) }
                             if (fix == null) append("\n(No GPS fix yet - rows will carry OBD data only until the fix arrives.)")
                         },
                     )
@@ -543,11 +577,17 @@ class ToolExecutor(
                         store.engineOff -> "\n(ENGINE OFF - rows continue and carry engine_off=true; GPS keeps updating. Rows pause after 5 minutes of engine off.)"
                         else -> ""
                     }
-                    ToolResult(call.callId, true, watchSummary(store.all(), live = true) + stateNote + "\n\nLast samples:\n" +
+                    ToolResult(call.callId, true, watchSummary(store.all(), live = true) + stateNote + pulseNote() + "\n\nLast samples:\n" +
                         recent.joinToString("\n") { watchRowLine(it) })
                 }
             }
         }
+    }
+
+    /** One-line heart-rate context for the watch output; null when no pulse source. */
+    private suspend fun pulseNote(): String? {
+        val s = com.sebialex.agent.data.health.PulseBridge.summary(5) ?: return null
+        return "\n(Pulse last 5 min: min ${s.minBpm}, avg ${s.avgBpm}, max ${s.maxBpm} bpm)"
     }
 
     /** Per-sensor stats over the whole window + GPS distance estimate. */

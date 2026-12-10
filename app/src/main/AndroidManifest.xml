@@ -26,6 +26,11 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 
+    <!-- Pulse: read heart-rate samples the user's watch synced to Health Connect (Samsung
+         Health on Samsung phones feeds it). Runtime-granted through Health Connect's own
+         dialog; used only by car_pulse / car_watch, never leaves the device. -->
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+
     <!-- Shizuku: its binder gives the app ADB (shell uid) shell access when the user opts in. -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />

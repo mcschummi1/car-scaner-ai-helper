@@ -151,6 +151,12 @@ sealed interface ToolCall {
     /** Reads the trip journal: automatically recorded per-trip statistics (distance, fuel, road mix, smoothness, notes). */
     data class CarTrips(override val callId: String) : ToolCall
 
+    /**
+     * Heart rate from the user's watch (Health Connect / Samsung Health) over the last
+     * [minutes] minutes - the physiological side of a drive: stress spikes near events.
+     */
+    data class CarPulse(override val callId: String, val minutes: Int = 10) : ToolCall
+
     /** The phone's current GPS fix (lat, lon, accuracy, speed, heading). Ties readings to a place. */
     data class CarLocation(override val callId: String) : ToolCall
 
